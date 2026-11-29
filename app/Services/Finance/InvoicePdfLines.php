@@ -28,7 +28,11 @@ class InvoicePdfLines
             ->reject(fn (array $item): bool => isset($item['workshop_details']))
             ->flatMap(fn (array $item): array => self::workshopEntries($item))
             ->values();
-        $linkedEntries = $entries
+        $travelEntries = collect($items)
+            ->flatMap(fn (array $item): array => self::travelEntries($item))
+            ->values();
+        $lookupEntries = $entries->concat($travelEntries)->values();
+        $linkedEntries = $lookupEntries
             ->filter(fn (array $entry): bool => trim((string) ($entry['id'] ?? '')) !== '')
             ->values();
         $workshops = $linkedEntries->isEmpty()
@@ -38,7 +42,7 @@ class InvoicePdfLines
                 ->whereIn('id', $linkedEntries->pluck('id')->unique()->all())
                 ->get()
                 ->keyBy(fn (Workshop $workshop): string => (string) $workshop->getKey());
-        $locationIds = $entries
+        $locationIds = $lookupEntries
             ->pluck('location_id')
             ->map(fn ($id): string => trim((string) $id))
             ->filter()
@@ -55,6 +59,9 @@ class InvoicePdfLines
                 if ($details !== []) {
                     $item['workshop_details'] = $details;
                 }
+            }
+            if (($item['kind'] ?? '') === 'multi_travel' && ! isset($item['travel_details'])) {
+                $item['travel_details'] = self::presentableTravelRows($item, $workshops, $locations);
             }
             $result[] = $item;
         }
@@ -143,6 +150,10 @@ class InvoicePdfLines
     private static function multiTravelNotes(array $item): string
     {
         $rows = $item['details_json']['multi_travel']['rows'] ?? $item['travel_rows'] ?? [];
+        $notes = trim((string) ($item['notes'] ?? ''));
+        if (preg_match('/\{(?:date|location|duration)\}/', $notes)) {
+            return self::renderTravelText($notes, $item['travel_details'] ?? self::presentableTravelRows($item, collect(), collect()));
+        }
         $generated = [];
         foreach ($rows as $row) {
             if (! is_array($row)) {
@@ -168,13 +179,49 @@ class InvoicePdfLines
         }
 
         $generated = rtrim(implode("\n", $generated));
-        $notes = trim((string) ($item['notes'] ?? ''));
         $withoutSpacing = static fn (string $value): string => (string) preg_replace('~\n+~', "\n", trim($value));
         if ($notes === '' || $withoutSpacing($notes) === $withoutSpacing($generated)) {
             return $generated;
         }
 
         return implode("\n", array_filter([$notes, $generated], fn (string $value): bool => $value !== ''));
+    }
+
+    private static function renderTravelText(string $template, array $rows): string
+    {
+        $lines = [];
+        foreach (preg_split('/\r\n|\r|\n/', $template) ?: [] as $line) {
+            if (! preg_match('/\{(?:date|location|duration)\}/', $line)) {
+                $lines[] = $line;
+
+                continue;
+            }
+            foreach ($rows as $row) {
+                if ($row['spacing'] ?? false) {
+                    if ($lines !== [] && end($lines) !== '') {
+                        $lines[] = '';
+                    }
+                    continue;
+                }
+                if (($row['description'] ?? '') === '' && ($row['date'] ?? '') === '' && ($row['duration'] ?? '') === '') {
+                    continue;
+                }
+                $text = $line;
+                foreach (['date', 'location', 'duration'] as $optional) {
+                    if (($row[$optional] ?? '') === '') {
+                        $text = preg_replace('/\{'.$optional.'\}\s*[-–,]\s*/', '', $text) ?? $text;
+                        $text = preg_replace('/\s*[-–,]\s*\{'.$optional.'\}/', '', $text) ?? $text;
+                    }
+                }
+                $lines[] = strtr($text, [
+                    '{date}' => $row['date'],
+                    '{location}' => $row['location'],
+                    '{duration}' => $row['duration'],
+                ]);
+            }
+        }
+
+        return trim(implode("\n", $lines));
     }
 
     private static function renderWorkshopText(string $template, array $workshops): string
@@ -245,6 +292,64 @@ class InvoicePdfLines
         }
 
         return $entries;
+    }
+
+    private static function travelEntries(array $item): array
+    {
+        if (($item['kind'] ?? '') !== 'multi_travel') {
+            return [];
+        }
+        $entries = [];
+        foreach (($item['details_json']['multi_travel']['rows'] ?? $item['travel_rows'] ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            if (self::isSpacingRow($row)) {
+                $entries[] = ['id' => '', 'description' => '', 'date' => null, 'hours' => null, 'location_id' => null, 'spacing' => true];
+
+                continue;
+            }
+            $entries[] = [
+                'id' => trim((string) data_get($row, 'details_json.workshop.linked_workshop_id', '')),
+                'description' => trim((string) ($row['description'] ?? '')),
+                'date' => $row['travel_date'] ?? $row['workshop_date'] ?? data_get($row, 'details_json.travel.date'),
+                'hours' => $row['travel_hours'] ?? null,
+                'location_id' => $row['location_id'] ?? data_get($row, 'details_json.travel.location_id'),
+                'spacing' => false,
+            ];
+        }
+
+        return $entries;
+    }
+
+    private static function presentableTravelRows(array $item, $workshops, $locations): array
+    {
+        return collect(self::travelEntries($item))
+            ->map(function (array $entry) use ($workshops, $locations): array {
+                if ($entry['spacing'] ?? false) {
+                    return ['description' => '', 'date' => '', 'location' => '', 'duration' => '', 'spacing' => true];
+                }
+                $workshop = $workshops->get($entry['id']);
+                $location = $locations->get((string) ($entry['location_id'] ?? '')) ?? $workshop?->location;
+                $locationName = trim((string) ($location->name ?? ''));
+                if ($locationName === '' && $workshop instanceof Workshop) {
+                    $locationName = $workshop->getLocationName();
+                }
+                if ($locationName === '' || $locationName === '-') {
+                    $locationName = $entry['description'];
+                }
+                $hours = is_numeric($entry['hours'] ?? null) ? (float) $entry['hours'] : null;
+
+                return [
+                    'description' => $entry['description'],
+                    'date' => self::formatDate($entry['date'] ?? null, $workshop),
+                    'location' => $locationName,
+                    'duration' => $hours !== null ? self::formatNumber($hours).' '.($hours === 1.0 ? 'hr' : 'hrs') : '',
+                    'spacing' => false,
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     private static function workshopEntry(array $settings, array $source): array

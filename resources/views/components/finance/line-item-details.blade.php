@@ -35,10 +35,10 @@
         </div>
     </div>
     <div x-show="item.kind === 'multi_travel'" class="mt-2 space-y-2 text-xs text-slate-500">
-        <p>Travel rows are included below in order. Spacing rows create a blank line in the generated travel text.</p>
+        <p>Use <code>{date}</code>, <code>{location}</code> and <code>{duration}</code>. Date uses dd/mm/yyyy; duration includes its units. Placeholder lines repeat for each travel row, while plain text lines appear once. Without placeholders, the standard travel list is included. Spacing rows create a blank line.</p>
         <div class="rounded-lg bg-slate-50 p-3">
             <div class="mb-1 font-medium text-slate-600">Preview</div>
-            <div class="whitespace-pre-line text-slate-700" x-text="$SM.multiTravelNotesPreview(item) || 'Add travel rows to see the preview.'"></div>
+            <div class="whitespace-pre-line text-slate-700" x-text="$SM.multiTravelNotesPreview(item, {{ \Illuminate\Support\Js::encode($workshopCatalog) }}, {{ \Illuminate\Support\Js::encode($workshopTextLocationCatalog) }}) || 'Add travel rows to see the preview.'"></div>
         </div>
     </div>
 </div>

@@ -602,31 +602,64 @@ window.SM.workshopNotesPreview = (item, catalog = [], locationCatalog = []) => {
         })
         : [line]).join('\n').trim();
 };
-window.SM.multiTravelNotesPreview = item => {
+window.SM.multiTravelNotesPreview = (item, workshopCatalog = [], locationCatalog = []) => {
     const rows = item?.travel_rows ?? item?.details_json?.multi_travel?.rows ?? [];
-    const lines = [];
+    const generatedLines = [];
     const formatNumber = value => {
         const number = Number(value);
         if (!Number.isFinite(number)) return '';
         return String(number).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
     };
-    rows.forEach(row => {
-        if (window.SM.isWorkshopSpacing(row)) {
-            if (lines.length && lines.at(-1) !== '') lines.push('');
-            return;
-        }
+    const entries = rows.map(row => {
+        if (window.SM.isWorkshopSpacing(row)) return { spacing: true, date: '', location: '', duration: '' };
+        const settings = row?.details_json ?? {};
+        const travelSettings = settings.travel ?? {};
+        const workshopId = settings.workshop?.linked_workshop_id;
+        const linkedWorkshop = workshopCatalog.find(option => String(option.id) === String(workshopId));
+        const locationId = row?.location_id ?? travelSettings.location_id ?? linkedWorkshop?.location_id ?? '';
+        const locationOption = locationCatalog.find(option => String(option.location_id ?? option.id) === String(locationId));
         const description = String(row?.description ?? '').trim();
-        const rawDate = String(row?.travel_date ?? row?.workshop_date ?? row?.details_json?.travel?.date ?? '').split('T')[0];
+        const rawDate = String(row?.travel_date ?? row?.workshop_date ?? travelSettings.date ?? linkedWorkshop?.date ?? '').split('T')[0];
         const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate.split('-').reverse().join('/') : '';
         const hasHours = row?.travel_hours !== '' && row?.travel_hours != null && Number.isFinite(Number(row.travel_hours));
         const hours = hasHours ? formatNumber(row.travel_hours) : '';
-        if (description === '' && date === '' && hours === '') return;
-        const label = [date, description, hours !== '' ? hours + ' ' + (Number(row.travel_hours) === 1 ? 'hr' : 'hrs') : '']
+        return {
+            spacing: false,
+            date,
+            location: linkedWorkshop?.location || locationOption?.display || locationOption?.name || description,
+            duration: hours !== '' ? hours + ' ' + (Number(row.travel_hours) === 1 ? 'hr' : 'hrs') : '',
+            description,
+            hours,
+        };
+    });
+    entries.forEach(entry => {
+        if (entry.spacing) {
+            if (generatedLines.length && generatedLines.at(-1) !== '') generatedLines.push('');
+            return;
+        }
+        if (entry.description === '' && entry.date === '' && entry.duration === '') return;
+        const label = [entry.date, entry.description, entry.duration]
             .filter(part => part !== '')
             .join(' - ');
-        if (label !== '') lines.push('- ' + label);
+        if (label !== '') generatedLines.push('- ' + label);
     });
-    return lines.join('\n').replace(/\n+$/, '');
+    const generated = generatedLines.join('\n').replace(/\n+$/, '');
+    const template = String(item?.notes ?? '').trim();
+    if (/\{(?:date|location|duration)\}/.test(template)) {
+        return template.split(/\r\n|\r|\n/).flatMap(line => /\{(?:date|location|duration)\}/.test(line)
+            ? entries.filter(entry => !entry.spacing && (entry.description !== '' || entry.date !== '' || entry.duration !== '')).map(entry => {
+                let text = line;
+                if (!entry.date) text = text.replace(/\{date\}\s*-\s*/, '');
+                if (!entry.location) text = text.replace(/\s*[-–,]\s*\{location\}/, '').replace(/\{location\}\s*[-–,]\s*/, '');
+                if (!entry.duration) text = text.replace(/\s*[-–,]\s*\{duration\}/, '').replace(/\{duration\}\s*[-–,]\s*/, '');
+                return text.replace(/\{(date|location|duration)\}/g, (_, token) => entry[token]);
+            })
+            : [line]).join('\n').trim();
+    }
+    const withoutSpacing = value => String(value ?? '').replace(/\n+/g, '\n').trim();
+    return !template || withoutSpacing(template) === withoutSpacing(generated)
+        ? generated
+        : [template, generated].filter(Boolean).join('\n');
 };
 function updateMultipleTravel(item, plan, inclusive) {
     item.travel_rows ??= JSON.parse(JSON.stringify(item.details_json?.multi_travel?.rows || []));
