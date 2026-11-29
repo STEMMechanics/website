@@ -17,7 +17,10 @@ window.SM.lineItemsEditor = (isLocked = false, pricingPlans = [], selectedPricin
         roundingProposed: 0,
         roundingRequested: 0,
         initializeLineItems() {
-            if (!isLocked) this.lineItems.forEach(item => window.SM.initializeWorkshopText(item));
+            if (!isLocked) this.lineItems.forEach(item => {
+                window.SM.initializeWorkshopText(item);
+                window.SM.initializeTravelText(item, this.workshopCatalog, this.locationCatalog);
+            });
             this.serializeLineItems();
         },
         handleLineChange(item) {
@@ -32,8 +35,16 @@ window.SM.lineItemsEditor = (isLocked = false, pricingPlans = [], selectedPricin
             window.SM.refreshWorkshopNotes(item);
             this.serializeLineItems();
         },
+        resetTravelNotes(item) {
+            window.SM.resetTravelNotes(item);
+            this.serializeLineItems();
+        },
         markWorkshopNotesEdited(item) {
             window.SM.markWorkshopNotesEdited(item);
+            this.serializeLineItems();
+        },
+        markTravelNotesEdited(item) {
+            window.SM.markTravelNotesEdited(item);
             this.serializeLineItems();
         },
         commitWorkshopRow(item, row) {
@@ -509,6 +520,11 @@ window.SM.productLineEditor = (catalogProducts = [], includeTicket = false) => (
             item.details_json ??= {};
             delete item.details_json.workshop_notes_mode;
             SM.initializeWorkshopText(item);
+        }
+        if (item.kind === 'multi_travel') {
+            item.details_json ??= {};
+            delete item.details_json.travel_notes_mode;
+            SM.initializeTravelText(item, this.workshopCatalog, this.locationCatalog);
         }
 
         this.serializeLineItems();
