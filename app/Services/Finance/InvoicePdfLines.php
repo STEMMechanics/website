@@ -155,6 +155,7 @@ class InvoicePdfLines
             return self::renderTravelText($notes, $item['travel_details'] ?? self::presentableTravelRows($item, collect(), collect()));
         }
         $generated = [];
+        $legacyGenerated = [];
         foreach ($rows as $row) {
             if (! is_array($row)) {
                 continue;
@@ -162,25 +163,35 @@ class InvoicePdfLines
             if (self::isSpacingRow($row)) {
                 if ($generated !== [] && end($generated) !== '') {
                     $generated[] = '';
+                    $legacyGenerated[] = '';
                 }
 
                 continue;
             }
             $date = self::formatDate($row['travel_date'] ?? $row['workshop_date'] ?? data_get($row, 'details_json.travel.date'), null);
             $description = trim((string) ($row['description'] ?? ''));
-            $hours = is_numeric($row['travel_hours'] ?? null) ? self::formatNumber((float) $row['travel_hours']) : '';
+            $hoursValue = is_numeric($row['travel_hours'] ?? null) ? (float) $row['travel_hours'] : null;
+            $hours = $hoursValue !== null ? self::formatTravelHours($hoursValue) : '';
             if ($description === '' && $hours === '') {
                 continue;
             }
-            $label = implode(' - ', array_filter([$date, $description, $hours !== '' ? $hours.' '.((float) $row['travel_hours'] === 1.0 ? 'hr' : 'hrs') : ''], fn (string $part): bool => $part !== ''));
+            $label = implode(' - ', array_filter([$date, $description, $hours !== '' ? $hours.' hr' : ''], fn (string $part): bool => $part !== ''));
             if ($label !== '') {
                 $generated[] = '- '.$label;
+            }
+            $legacyHours = $hoursValue !== null ? self::formatNumber($hoursValue).' '.($hoursValue === 1.0 ? 'hr' : 'hrs') : '';
+            $legacyLabel = implode(' - ', array_filter([$date, $description, $legacyHours], fn (string $part): bool => $part !== ''));
+            if ($legacyLabel !== '') {
+                $legacyGenerated[] = '- '.$legacyLabel;
             }
         }
 
         $generated = rtrim(implode("\n", $generated));
+        $legacyGenerated = rtrim(implode("\n", $legacyGenerated));
         $withoutSpacing = static fn (string $value): string => (string) preg_replace('~\n+~', "\n", trim($value));
-        if ($notes === '' || $withoutSpacing($notes) === $withoutSpacing($generated)) {
+        if ($notes === ''
+            || $withoutSpacing($notes) === $withoutSpacing($generated)
+            || $withoutSpacing($notes) === $withoutSpacing($legacyGenerated)) {
             return $generated;
         }
 
@@ -344,7 +355,7 @@ class InvoicePdfLines
                     'description' => $entry['description'],
                     'date' => self::formatDate($entry['date'] ?? null, $workshop),
                     'location' => $locationName,
-                    'duration' => $hours !== null ? self::formatNumber($hours).' '.($hours === 1.0 ? 'hr' : 'hrs') : '',
+                    'duration' => $hours !== null ? self::formatTravelHours($hours).' hr' : '',
                     'spacing' => false,
                 ];
             })
@@ -442,6 +453,13 @@ class InvoicePdfLines
     private static function formatNumber(float $value): string
     {
         return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
+    }
+
+    private static function formatTravelHours(float $value): string
+    {
+        $formatted = self::formatNumber($value);
+
+        return str_contains($formatted, '.') ? $formatted : $formatted.'.0';
     }
 
     private static function isSpacingRow(array $source): bool

@@ -97,7 +97,7 @@ class InvoiceLinePresentationTest extends TestCase
         $this->assertSame(2, $line['details_json']['multi_travel']['rows'][0]['details_json']['travel']['billable_units']);
         $this->assertSame('- (space)', $line['details_json']['multi_travel']['rows'][1]['description']);
         $this->assertSame(
-            "- 01/09/2026 - Library A - 0.5 hrs\n\n- 01/10/2026 - Library B - 1.25 hrs",
+            "- 01/09/2026 - Library A - 0.5 hr\n\n- 01/10/2026 - Library B - 1.25 hr",
             InvoicePdfLines::notesForPdf($line)
         );
         $expanded = WorkshopLine::allocationLines([$line]);

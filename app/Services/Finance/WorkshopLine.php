@@ -256,8 +256,7 @@ class WorkshopLine
                 'supplied_categories' => $suppliedCategories,
             ];
             $dateLabel = $date ? \Illuminate\Support\Carbon::parse($date)->format('d/m/Y').' - ' : '';
-            $hoursLabel = rtrim(rtrim(number_format($hours, 2, '.', ''), '0'), '.');
-            $notes[] = '- '.$dateLabel.trim((string) $row['description']).' - '.$hoursLabel.($hours === 1.0 ? ' hr' : ' hrs');
+            $notes[] = '- '.$dateLabel.trim((string) $row['description']).' - '.self::formatTravelHours($hours).' hr';
         }
 
         $quantity = round(array_sum(array_map(fn (array $row): float => (float) ($row['travel_hours'] ?? 0), $normalized)), 2);
@@ -352,5 +351,12 @@ class WorkshopLine
         }
 
         return $format($item['quantity'] ?? 0);
+    }
+
+    private static function formatTravelHours(float $hours): string
+    {
+        $formatted = rtrim(rtrim(number_format($hours, 2, '.', ''), '0'), '.');
+
+        return str_contains($formatted, '.') ? $formatted : $formatted.'.0';
     }
 }

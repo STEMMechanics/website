@@ -147,7 +147,7 @@ test('grouped travel rows total their hours and share one travel rate', () => {
     assert.equal(sm.lineAmounts(item).gross, 77);
     assert.deepEqual(sm.expandWorkshopGroups([item]).map(row => [row.kind, row.travel_hours]), [['travel', 0.5], ['travel', 1.25]]);
     assert.equal(sm.isWorkshopSpacing(item.travel_rows[1]), true);
-    assert.equal(sm.multiTravelNotesPreview(item), '- 01/09/2026 - Morning - 0.5 hrs\n\n- 01/10/2026 - Afternoon - 1.25 hrs');
+    assert.equal(sm.multiTravelNotesPreview(item), '- 01/09/2026 - Morning - 0.5 hr\n\n- 01/10/2026 - Afternoon - 1.25 hr');
     assert.equal(sm.lineCostAllocations([item], plan.rules)[3], 7000);
     sm.moveWorkshopRow(item, 2, -1);
     assert.deepEqual(item.travel_rows.map(row => row.description), ['Morning', 'Afternoon', '- (space)']);

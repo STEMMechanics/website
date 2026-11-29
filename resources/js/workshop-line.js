@@ -602,9 +602,15 @@ window.SM.workshopNotesPreview = (item, catalog = [], locationCatalog = []) => {
         })
         : [line]).join('\n').trim();
 };
-window.SM.multiTravelNotesPreview = (item, workshopCatalog = [], locationCatalog = []) => {
+function formatTravelHours(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '';
+    const formatted = number.toFixed(2).replace(/0+$/, '');
+    return formatted.endsWith('.') ? `${formatted}0` : formatted;
+}
+
+function multiTravelEntries(item, workshopCatalog = [], locationCatalog = []) {
     const rows = item?.travel_rows ?? item?.details_json?.multi_travel?.rows ?? [];
-    const generatedLines = [];
     const formatNumber = value => {
         const number = Number(value);
         if (!Number.isFinite(number)) return '';
@@ -619,31 +625,75 @@ window.SM.multiTravelNotesPreview = (item, workshopCatalog = [], locationCatalog
         const locationId = row?.location_id ?? travelSettings.location_id ?? linkedWorkshop?.location_id ?? '';
         const locationOption = locationCatalog.find(option => String(option.location_id ?? option.id) === String(locationId));
         const description = String(row?.description ?? '').trim();
-        const rawDate = String(row?.travel_date ?? row?.workshop_date ?? travelSettings.date ?? linkedWorkshop?.date ?? '').split('T')[0];
+        const explicitDate = String(row?.travel_date ?? row?.workshop_date ?? travelSettings.date ?? '').split('T')[0];
+        const rawDate = explicitDate || String(linkedWorkshop?.date ?? '').split('T')[0];
+        const generatedDate = /^\d{4}-\d{2}-\d{2}$/.test(explicitDate) ? explicitDate.split('-').reverse().join('/') : '';
         const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate.split('-').reverse().join('/') : '';
         const hasHours = row?.travel_hours !== '' && row?.travel_hours != null && Number.isFinite(Number(row.travel_hours));
-        const hours = hasHours ? formatNumber(row.travel_hours) : '';
+        const hours = hasHours ? formatTravelHours(row.travel_hours) : '';
+        const legacyHours = hasHours ? formatNumber(row.travel_hours) : '';
         return {
             spacing: false,
             date,
+            generatedDate,
             location: linkedWorkshop?.location || locationOption?.display || locationOption?.name || description,
-            duration: hours !== '' ? hours + ' ' + (Number(row.travel_hours) === 1 ? 'hr' : 'hrs') : '',
+            duration: hours !== '' ? hours + ' hr' : '',
             description,
             hours,
+            legacyDuration: legacyHours !== '' ? legacyHours + ' ' + (Number(row.travel_hours) === 1 ? 'hr' : 'hrs') : '',
         };
     });
+}
+
+function generatedMultiTravelNotes(entries, legacy = false) {
+    const lines = [];
     entries.forEach(entry => {
         if (entry.spacing) {
-            if (generatedLines.length && generatedLines.at(-1) !== '') generatedLines.push('');
+            if (lines.length && lines.at(-1) !== '') lines.push('');
             return;
         }
-        if (entry.description === '' && entry.date === '' && entry.duration === '') return;
-        const label = [entry.date, entry.description, entry.duration]
+        const duration = legacy ? entry.legacyDuration : entry.duration;
+        if (entry.description === '' && duration === '') return;
+        const label = [entry.generatedDate ?? entry.date, entry.description, duration]
             .filter(part => part !== '')
             .join(' - ');
-        if (label !== '') generatedLines.push('- ' + label);
+        if (label !== '') lines.push('- ' + label);
     });
-    const generated = generatedLines.join('\n').replace(/\n+$/, '');
+    return lines.join('\n').replace(/\n+$/, '');
+}
+
+window.SM.defaultTravelText = '- {date} - {location} - {duration}';
+window.SM.initializeTravelText = (item, workshopCatalog = [], locationCatalog = []) => {
+    if (item?.kind !== 'multi_travel') return;
+    item.details_json ??= {};
+    const notes = String(item.notes ?? '').trim();
+    if (item.details_json.travel_notes_mode === 'manual' && !notes) return;
+    if (/\{(?:date|location|duration)\}/.test(notes)) {
+        item.details_json.travel_notes_mode = 'template';
+        return;
+    }
+    const entries = multiTravelEntries(item, workshopCatalog, locationCatalog);
+    const normalized = value => String(value ?? '').replace(/\n+/g, '\n').trim();
+    const automatic = [generatedMultiTravelNotes(entries), generatedMultiTravelNotes(entries, true)];
+    const retained = automatic.some(value => normalized(value) === normalized(notes)) ? '' : notes;
+    item.notes = [retained, window.SM.defaultTravelText].filter(Boolean).join('\n');
+    item.details_json.travel_notes_mode = 'template';
+};
+window.SM.initializeTravelTextIfEditable = (item, isLocked, workshopCatalog = [], locationCatalog = []) => {
+    if (!isLocked) window.SM.initializeTravelText(item, workshopCatalog, locationCatalog);
+};
+window.SM.markTravelNotesEdited = item => {
+    item.details_json ??= {};
+    item.details_json.travel_notes_mode = 'manual';
+};
+window.SM.resetTravelNotes = item => {
+    item.notes = window.SM.defaultTravelText;
+    item.details_json ??= {};
+    item.details_json.travel_notes_mode = 'template';
+};
+window.SM.multiTravelNotesPreview = (item, workshopCatalog = [], locationCatalog = []) => {
+    const entries = multiTravelEntries(item, workshopCatalog, locationCatalog);
+    const generated = generatedMultiTravelNotes(entries);
     const template = String(item?.notes ?? '').trim();
     if (/\{(?:date|location|duration)\}/.test(template)) {
         return template.split(/\r\n|\r|\n/).flatMap(line => /\{(?:date|location|duration)\}/.test(line)
