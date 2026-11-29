@@ -16,11 +16,11 @@
                     <div class="truncate font-semibold leading-5 text-slate-900" data-background-run-title>Background operation</div>
                     <p class="mt-1 truncate text-xs leading-4 text-slate-600" data-background-run-message>Checking progress…</p>
                 </div>
-                <button type="button" x-on:click="dismiss()" class="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500" x-bind:aria-label="currentRun()?.finished ? 'Dismiss completed notification' : 'Hide all active progress'" x-bind:title="currentRun()?.finished ? 'Dismiss completed notification' : 'Hide all active progress'">
+                <button type="button" x-on:click="dismiss()" class="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500" x-bind:aria-label="currentRun() && currentRun().finished ? 'Dismiss completed notification' : 'Hide all active progress'" x-bind:title="currentRun() && currentRun().finished ? 'Dismiss completed notification' : 'Hide all active progress'">
                     <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                 </button>
             </div>
-            <div x-show="currentRun() && !currentRun().finished" class="mx-4 mb-3 h-3 overflow-hidden rounded-full bg-sky-100" role="progressbar" aria-label="Background operation progress" aria-valuemin="0" aria-valuemax="100" x-bind:aria-valuenow="currentRun()?.progress ?? 0">
+            <div x-show="currentRun() && !currentRun().finished" class="mx-4 mb-3 h-3 overflow-hidden rounded-full bg-sky-100" role="progressbar" aria-label="Background operation progress" aria-valuemin="0" aria-valuemax="100" x-bind:aria-valuenow="currentRun() ? currentRun().progress : 0">
                 <div class="h-full rounded-full bg-sky-600 sm-progress-flow transition-[width] duration-700" style="width: 0%" x-bind:style="progressStyle()"></div>
             </div>
             <div x-show="currentRun() && (currentRun().finished || currentRun().download_url || currentRun().archive_prepare_url)" class="border-t border-slate-100 px-4 py-2.5">
@@ -40,7 +40,7 @@
                                     <span class="block h-full rounded-full bg-sky-600 sm-progress-flow transition-[width] duration-700" x-bind:style="runProgressStyle(run)"></span>
                                 </span>
                             </div>
-                            <button type="button" x-on:click="dismissRun(run.id)" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500" x-bind:aria-label="run.finished ? `Dismiss ${notificationTitle(run)}` : 'Hide all active progress'" x-bind:title="run.finished ? 'Dismiss completed task' : 'Hide all active progress'">
+                            <button type="button" x-on:click="dismissRun(run.id)" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500" x-bind:aria-label="run.finished ? 'Dismiss ' + notificationTitle(run) : 'Hide all active progress'" x-bind:title="run.finished ? 'Dismiss completed task' : 'Hide all active progress'">
                                 <i class="fa-solid fa-xmark text-xs" aria-hidden="true"></i>
                             </button>
                         </div>
@@ -59,8 +59,8 @@
             x-on:click="restoreHidden()"
             data-background-run-hidden-tab
             class="pointer-events-auto fixed right-0 top-0 z-[3200] flex h-14 w-14 items-center justify-center rounded-bl-full border-b border-l border-sky-700 bg-sky-600 text-white shadow-lg transition hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-            x-bind:aria-label="`Show ${hiddenSummary()}`"
-            x-bind:title="`Show ${hiddenSummary()}`"
+            x-bind:aria-label="'Show ' + hiddenSummary()"
+            x-bind:title="'Show ' + hiddenSummary()"
         >
             <span x-show="hiddenActiveCount() > 0" class="absolute right-1 top-1 grid h-8 w-8 place-items-center" aria-hidden="true">
                 <i class="fa-solid fa-spinner animate-spin text-3xl motion-reduce:animate-none"></i>

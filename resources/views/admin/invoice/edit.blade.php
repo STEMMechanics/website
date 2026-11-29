@@ -139,7 +139,7 @@
 
     <div
         x-data="smCspAdminInvoiceEdit1"
-        x-on:admin-linked-user-changed.window="selectedInvoiceUserId = $SM.string($SM.get($event.detail, 'userId') || '')"
+        x-on:admin-linked-user-changed.window="updateSelectedInvoiceUserFromEvent($event)"
     >
         <x-mast backRoute="admin.invoice.index" backTitle="Invoices" :title="isset($invoice) ? 'Invoice '.$invoice->invoice_number : 'Create Invoice'">
             @if(isset($invoice))
@@ -714,6 +714,9 @@ window.SM.whenAlpineReady(function () {
         invoiceEmailTemplateOnly: false,
         selectedInvoiceUserId: @js($selectedUserId),
         invoiceEmailTemplatesByUser: @js($userLookupOptions->mapWithKeys(fn ($item) => [$item['id'] => $item['email_template']])->all()),
+        updateSelectedInvoiceUserFromEvent(event) {
+            this.selectedInvoiceUserId = String(event?.detail?.userId || '');
+        },
         newInvoiceEmailPayload() {
             const template = this.invoiceEmailTemplatesByUser[this.selectedInvoiceUserId] || @js(app(\App\Services\InvoiceEmailTemplateService::class)->organisationDefaults());
             return {
