@@ -101,12 +101,12 @@ Scheduled for **{{ $workplan['newsletter']['sendAt']->format('D j M, g:ia') }}**
 - None recorded for upcoming open workshops in the last 30 days.
 @endforelse
 
-<div style="margin:22px 0 10px; color:#334155; font-size:18px; line-height:1.3; font-weight:800;">Recent website enquiries ({{ $workplan['enquiries']->count() }})</div>
+<div style="margin:22px 0 10px; color:#334155; font-size:18px; line-height:1.3; font-weight:800;">Recent website enquiries ({{ $workplan['openEnquiries']->count() }})</div>
 
-@forelse($workplan['enquiries'] as $enquiry)
+@forelse($workplan['openEnquiries'] as $enquiry)
 - [{{ $enquiry->name }} – {{ $enquiry->subject }}](mailto:{{ $enquiry->email }}), received {{ $enquiry->created_at->diffForHumans() }}
 @empty
-- No website enquiries in the last 30 days.
+- No unresolved website enquiries in the last 30 days.
 @endforelse
 
 <div style="margin:22px 0 10px; color:#334155; font-size:18px; line-height:1.3; font-weight:800;">Overdue invoices ({{ $workplan['overdue']->count() }})</div>
