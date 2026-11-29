@@ -643,6 +643,7 @@ function multiTravelEntries(item, workshopCatalog = [], locationCatalog = []) {
             legacyDuration: legacyHours !== '' ? legacyHours + ' ' + (Number(row.travel_hours) === 1 ? 'hr' : 'hrs') : '',
         };
     });
+    return entries;
 }
 
 function generatedMultiTravelNotes(entries, legacy = false) {
