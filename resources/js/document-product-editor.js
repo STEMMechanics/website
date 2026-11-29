@@ -566,6 +566,7 @@ window.SM.productLineEditor = (catalogProducts = [], includeTicket = false) => (
         }
         SM.updateWorkshopLine(item);
         this.applyKind(index);
+        if (kind === 'multi_travel') SM.initializeTravelText(item, this.workshopCatalog, this.locationCatalog);
         SM.updateWorkshopLine(item);
         this.serializeLineItems();
     },
