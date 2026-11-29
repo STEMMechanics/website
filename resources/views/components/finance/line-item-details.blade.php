@@ -14,7 +14,7 @@
         ->all());
 @endphp
 
-<div x-init="$SM.initializeWorkshopTextIfEditable(item, {{ \Illuminate\Support\Js::encode($isLocked) }}); $SM.initializeTravelTextIfEditable(item, {{ \Illuminate\Support\Js::encode($isLocked) }}, {{ \Illuminate\Support\Js::encode($workshopCatalog) }}, {{ \Illuminate\Support\Js::encode($workshopTextLocationCatalog) }})" {{ $attributes->merge(['class' => 'sm-invoice-line-details']) }}>
+<div x-init="$SM.initializeInvoiceLineDetailsIfEditable(item, {{ \Illuminate\Support\Js::encode($isLocked) }}, {{ \Illuminate\Support\Js::encode($workshopCatalog) }}, {{ \Illuminate\Support\Js::encode($workshopTextLocationCatalog) }})" {{ $attributes->merge(['class' => 'sm-invoice-line-details']) }}>
     <x-finance.product-line-fields />
     <div class="mb-3" x-show="item.kind === 'product'"><x-ui.input label="Description" type="text" x-model="item.description" readonly aria-readonly="true" /></div>
     <div class="mb-3" x-show="item.kind !== 'product'"><x-ui.input label="Description" type="text" x-model="item.description" x-on:input="serializeLineItems()" /></div>
