@@ -81,7 +81,11 @@ class InvoiceAllocationWorkspace
                     if (empty($row['details_json']['workshop']['linked_workshop_id'])) $items[] = $row['description'];
                 }
             } elseif ($parts->lineKey($line, $invoice) === 'invoice') {
-                $items[] = $line->description;
+                $description = trim((string) $line->description);
+                if ($description === '' && $line->kind === 'multi_travel') {
+                    $description = 'Multi Travel Fee';
+                }
+                $items[] = $description;
             }
         }
         return $items;
