@@ -595,7 +595,9 @@ class InvoiceController extends Controller
 
     public function pdf(Invoice $invoice)
     {
-        return $this->buildInvoicePdf($invoice)->stream($this->getInvoicePdfFilename($invoice));
+        $response = $this->buildInvoicePdf($invoice)->stream($this->getInvoicePdfFilename($invoice));
+
+        return $this->disableInvoicePdfCaching($response);
     }
 
     public function accountIndex(Request $request)
@@ -624,7 +626,9 @@ class InvoiceController extends Controller
 
     public function pdfWithAdjustments(Invoice $invoice)
     {
-        return $this->buildInvoicePdf($invoice, includeAdjustments: true)->stream($this->getInvoicePdfFilename($invoice));
+        $response = $this->buildInvoicePdf($invoice, includeAdjustments: true)->stream($this->getInvoicePdfFilename($invoice));
+
+        return $this->disableInvoicePdfCaching($response);
     }
 
     public function accountShow(Request $request, Invoice $invoice): View
@@ -879,11 +883,18 @@ class InvoiceController extends Controller
         $filename = $this->getInvoicePdfFilename($invoice);
         $download = filter_var($request->query('download', false), FILTER_VALIDATE_BOOLEAN);
 
-        if ($download) {
-            return $pdf->download($filename);
-        }
+        $response = $download ? $pdf->download($filename) : $pdf->stream($filename);
 
-        return $pdf->stream($filename);
+        return $this->disableInvoicePdfCaching($response);
+    }
+
+    private function disableInvoicePdfCaching(Response $response): Response
+    {
+        $response->headers->set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+        $response->headers->set('Pragma', 'no-cache');
+        $response->headers->set('Expires', '0');
+
+        return $response;
     }
 
     public function accountReceiptPdf(Request $request, Invoice $invoice, Payment $payment)
