@@ -683,6 +683,10 @@ window.SM.initializeTravelText = (item, workshopCatalog = [], locationCatalog = 
 window.SM.initializeTravelTextIfEditable = (item, isLocked, workshopCatalog = [], locationCatalog = []) => {
     if (!isLocked) window.SM.initializeTravelText(item, workshopCatalog, locationCatalog);
 };
+window.SM.initializeInvoiceLineDetailsIfEditable = (item, isLocked, workshopCatalog = [], locationCatalog = []) => {
+    window.SM.initializeWorkshopTextIfEditable(item, isLocked);
+    window.SM.initializeTravelTextIfEditable(item, isLocked, workshopCatalog, locationCatalog);
+};
 window.SM.markTravelNotesEdited = item => {
     item.details_json ??= {};
     item.details_json.travel_notes_mode = 'manual';
