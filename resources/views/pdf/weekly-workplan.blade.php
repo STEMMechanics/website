@@ -80,7 +80,7 @@
             <td class="pink"><strong>{{ $workplan['dueInvoices']->count() }}</strong><span>Invoices due</span></td>
             <td class="violet"><strong>{{ $workplan['workshops']->count() }}</strong><span>Workshops</span></td>
             <td class="emerald"><strong>{{ $workplan['reminders']->reject(fn ($reminder) => $reminder->isCompletedWorkshopTask())->count() }}</strong><span>Reminders</span></td>
-            <td class="amber"><strong>{{ $workplan['quotes']->count() + $workplan['orders']->count() + $workplan['overdue']->count() + $workplan['pendingTransfers']->count() + $workplan['interests']->count() + $workplan['pdfEnquiries']->count() + $workplan['lowStock']->count() }}</strong><span>Follow-ups</span></td>
+            <td class="amber"><strong>{{ $workplan['quotes']->count() + $workplan['orders']->count() + $workplan['overdue']->count() + $workplan['pendingTransfers']->count() + $workplan['interests']->count() + $workplan['openEnquiries']->count() + $workplan['lowStock']->count() }}</strong><span>Follow-ups</span></td>
         </tr>
     </table>
 
@@ -152,7 +152,7 @@
         @endforeach
     </div>
 
-    @if($workplan['quotes']->isNotEmpty() || $workplan['orders']->isNotEmpty() || $workplan['overdue']->isNotEmpty() || $workplan['pendingTransfers']->isNotEmpty() || $workplan['interests']->isNotEmpty() || $workplan['pdfEnquiries']->isNotEmpty() || $workplan['lowStock']->isNotEmpty())
+    @if($workplan['quotes']->isNotEmpty() || $workplan['orders']->isNotEmpty() || $workplan['overdue']->isNotEmpty() || $workplan['pendingTransfers']->isNotEmpty() || $workplan['interests']->isNotEmpty() || $workplan['openEnquiries']->isNotEmpty() || $workplan['lowStock']->isNotEmpty())
     <div class="section followups">
         <h2>Suggested follow-ups</h2>
         @if($workplan['quotes']->isNotEmpty())
@@ -167,13 +167,13 @@
         @if($workplan['overdue']->isNotEmpty())
         <h3>Overdue invoices</h3><ul>@foreach($workplan['overdue'] as $invoice)<li>{{ $invoice->invoice_number }} - {{ $invoice->user?->getName() ?: $invoice->billing_name }} - {{ money((float) $invoice->displayOutstandingAmount()) }} outstanding</li>@endforeach</ul>
         @endif
-        @if($workplan['pendingTransfers']->isNotEmpty() || $workplan['interests']->isNotEmpty() || $workplan['pdfEnquiries']->isNotEmpty())
+        @if($workplan['pendingTransfers']->isNotEmpty() || $workplan['interests']->isNotEmpty() || $workplan['openEnquiries']->isNotEmpty())
         <h3>Other</h3><ul>
             @foreach($workplan['pendingTransfers'] as $payment)<li>Pending transfer - {{ $payment->user?->getName() ?: 'Unknown customer' }} - {{ money((float) $payment->total_amount) }}</li>@endforeach
             @foreach($workplan['interests'] as $interestGroup)
                 <li>{{ $interestGroup['workshop']->title }}<ul>@foreach($interestGroup['interests'] as $interest)<li>{{ $interest->name }} - {{ $interest->email }}</li>@endforeach</ul></li>
             @endforeach
-            @foreach($workplan['pdfEnquiries'] as $enquiry)<li>Website enquiry - {{ $enquiry->name }} - {{ $enquiry->subject }}</li>@endforeach
+            @foreach($workplan['openEnquiries'] as $enquiry)<li>Website enquiry - {{ $enquiry->name }} - {{ $enquiry->subject }}</li>@endforeach
         </ul>
         @endif
     </div>
