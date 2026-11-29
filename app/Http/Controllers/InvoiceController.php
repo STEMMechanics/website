@@ -2308,7 +2308,20 @@ class InvoiceController extends Controller
             }
 
             $saved = $invoice ? (isset($item['id']) ? $invoice->lines->firstWhere('id', $item['id']) : $invoice->lines->firstWhere('line_number', $index + 1)) : null;
-            $normalized = $this->normalizeLineItem($item, $saved?->toArray());
+            try {
+                $normalized = $this->normalizeLineItem($item, $saved?->toArray());
+            } catch (ValidationException $exception) {
+                $messages = [];
+                foreach ($exception->errors() as $fieldMessages) {
+                    foreach ($fieldMessages as $message) {
+                        $messages[] = $message;
+                    }
+                }
+
+                throw ValidationException::withMessages([
+                    'line_items_json' => 'Line item '.($index + 1).': '.implode(' ', array_unique($messages)),
+                ]);
+            }
             if ($normalized === null) {
                 continue;
             }

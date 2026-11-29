@@ -747,6 +747,7 @@ window.SM.whenAlpineReady(function () {
                 initializeInvoiceDetails() {
                     this.setDueDateDefault();
                     this.syncLinkedUserId();
+                    this.$nextTick(() => this.serializeLineItems());
                 },
                 updateLinkedUserFromEvent(event) {
                     this.selectedUserId = String(event.detail?.userId || '');

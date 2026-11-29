@@ -75,7 +75,9 @@ class InvoiceAllocation
         } else {
             $assumptions = ['source' => 'invoice_lines', 'lines' => []];
             foreach (WorkshopLine::allocationLines($invoice->lines()->get()->filter(fn ($line) => $parts->lineKey($line, $invoice->loadMissing('tickets')) === 'invoice')->toArray()) as $lineData) {
-                if (! empty($lineData['details_json']['workshop']['linked_workshop_id'])) continue;
+                // Linked workshop delivery charges are budgeted on the workshop. Travel
+                // rows remain invoice-owned even when linked to a workshop for defaults.
+                if (($lineData['kind'] ?? null) === 'workshop' && ! empty($lineData['details_json']['workshop']['linked_workshop_id'])) continue;
                 $line = (object) $lineData;
                 if ($line->kind === 'workshop') {
                     $details = $line->details_json['workshop'] ?? null;

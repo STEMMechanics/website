@@ -216,7 +216,7 @@ class WorkshopLine
                 'row.location_id' => 'nullable|uuid',
                 'row.travel_hours_defaulted' => 'sometimes|boolean',
                 'row.travel_hours_user_changed' => 'sometimes|boolean',
-                'row.details_json.workshop.linked_workshop_id' => 'nullable|uuid',
+                'row.details_json.workshop.linked_workshop_id' => 'nullable|string|exists:workshops,id',
                 'row.supplied_categories' => 'array|max:100',
                 'row.supplied_categories.*' => 'boolean',
             ])->validate();
