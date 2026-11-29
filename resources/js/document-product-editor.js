@@ -294,7 +294,7 @@ window.SM.productLineEditor = (catalogProducts = [], includeTicket = false) => (
         return {
             shipping: 'Shipping',
             workshop: 'Charged per hour, per seat', multi_workshop: 'Charged per hour, per seat',
-            travel: 'Travel Fee', multi_travel: 'Travel Fee',
+            travel: 'Travel Fee',
         }[kind] ?? '';
     },
     findProduct(productId) {

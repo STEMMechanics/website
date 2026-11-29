@@ -115,7 +115,10 @@ export function allocationTally(config) {
         get remaining() { return this.total - this.allocated; },
         get needsAttention() { return this.total > 0 && this.remaining !== 0; },
         get valid() { return !this.enabled || (!config.exact || this.remaining === 0); },
-        money(cents) { return (cents / 100).toLocaleString('en-AU', { style: 'currency', currency: 'AUD' }); },
+        money(cents) {
+            const rounded = Math.round(Number(cents) || 0);
+            return (rounded === 0 ? 0 : rounded / 100).toLocaleString('en-AU', { style: 'currency', currency: 'AUD' });
+        },
         format(id) { this.values[id] = (this.cents(this.values[id]) / 100).toFixed(2); },
         allocateRemaining(id) {
             if (!this.enabled || this.remaining === 0 || !Object.hasOwn(this.values, id)) return;
