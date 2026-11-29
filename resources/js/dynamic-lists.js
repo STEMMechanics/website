@@ -113,7 +113,7 @@ const setStatus = (root, busy, message = '') => {
     root.querySelector('[data-list-status]').textContent = message;
 };
 
-export async function loadList(root, url, { historyMode = 'push', paging = false, search = false } = {}) {
+export async function loadList(root, url, { historyMode = 'push', paging = false, search = false, fallbackNavigation = true, suppressGlobalProgress = false } = {}) {
     clearTimeout(debounce);
     controller?.abort();
     undoPreview?.();
@@ -124,6 +124,9 @@ export async function loadList(root, url, { historyMode = 'push', paging = false
     let timedOut = false;
     const timeout = setTimeout(() => { timedOut = true; requestController.abort(); }, 20000);
     const requestVersion = ++version;
+    const progressToken = String(requestVersion);
+    if (suppressGlobalProgress) root.dataset.hideGlobalProgress = progressToken;
+    else delete root.dataset.hideGlobalProgress;
     const name = root.dataset.dynamicList;
     const active = document.activeElement;
     const focused = root.contains(active) && active instanceof HTMLInputElement ? {
@@ -139,7 +142,12 @@ export async function loadList(root, url, { historyMode = 'push', paging = false
         if (signal.aborted || requestVersion !== version) return;
         // Authentication redirects and incompatible pages use their normal navigation flow.
         if (!response.ok || !canLoadList(new URL(response.url || url.href)) || !response.headers.get('content-type')?.includes('text/html')) {
-            window.location.assign(url.href);
+            if (fallbackNavigation) window.location.assign(url.href);
+            else {
+                undoPreview?.();
+                undoPreview = null;
+                setStatus(root, false, 'Could not update results. Please try again.');
+            }
             return;
         }
         const html = await response.text();
@@ -148,7 +156,12 @@ export async function loadList(root, url, { historyMode = 'push', paging = false
         const replacement = [...page.querySelectorAll('[data-dynamic-list]')].find(item => item.dataset.dynamicList === name);
         const content = replacement?.querySelector('[data-list-content]');
         if (!content || content.querySelector('script, [wire\\:id]')) {
-            window.location.assign(url.href);
+            if (fallbackNavigation) window.location.assign(url.href);
+            else {
+                undoPreview?.();
+                undoPreview = null;
+                setStatus(root, false, 'Could not update results. Please try again.');
+            }
             return;
         }
         const current = rootFor(name);
@@ -188,11 +201,12 @@ export async function loadList(root, url, { historyMode = 'push', paging = false
         if ((signal.aborted && !timedOut) || requestVersion !== version) return;
         undoPreview?.();
         undoPreview = null;
-        if (historyMode === 'none') { window.location.assign(url.href); return; }
+        if (fallbackNavigation && historyMode === 'none') { window.location.assign(url.href); return; }
         setStatus(root, false, 'Could not update results. Please try again.');
         window.SM?.alert('Could not update results', 'Check your connection and try again.', 'danger');
     } finally {
         clearTimeout(timeout);
+        if (root.dataset.hideGlobalProgress === progressToken) delete root.dataset.hideGlobalProgress;
         if (requestVersion === version) rootFor(name)?.setAttribute('aria-busy', 'false');
     }
 }
@@ -283,3 +297,9 @@ window.addEventListener('popstate', event => {
     const root = event.state?.dynamicList ? rootFor(event.state.dynamicList) : null;
     if (root) void loadList(root, new URL(window.location.href), { historyMode: 'none' });
 });
+
+window.SM.refreshList = (name) => {
+    const root = rootFor(name);
+    if (!root) return false;
+    return loadList(root, new URL(window.location.href), { historyMode: 'replace', fallbackNavigation: false, suppressGlobalProgress: true });
+};

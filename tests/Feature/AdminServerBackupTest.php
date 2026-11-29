@@ -245,8 +245,7 @@ class AdminServerBackupTest extends TestCase
 
         $this->actingAs($admin)
             ->get(route('admin.server.files.show', ['mode' => 'full', 'filename' => '20260819_full']))
-            ->assertOk()
-            ->assertSeeText('Preparing backup contents');
+            ->assertRedirect(route('admin.server.backups'));
 
         Queue::assertPushed(RunServerBackup::class, 1);
         $this->assertDatabaseHas('server_backup_runs', [
@@ -284,6 +283,7 @@ class AdminServerBackupTest extends TestCase
             'status' => ServerBackupRun::STATUS_COMPLETED,
             'progress' => 100,
             'result' => ['archive_path' => $path, 'archive_name' => 'media-files.zip'],
+            'requested_by' => $admin->id,
             'finished_at' => now(),
         ]);
 

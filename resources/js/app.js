@@ -18,6 +18,7 @@ document.addEventListener('click', (event) => {
 import './device-preferences.js';
 
 import './dynamic-lists.js';
+import './background-run-notice.js';
 
 import './list-controls';
 import './admin-media-list';

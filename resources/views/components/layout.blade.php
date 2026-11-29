@@ -155,6 +155,7 @@
 <div {{ $id ? 'id='.$id : '' }} class="grow">{{ $slot }}</div>
 <x-footer />
 <x-ui.flash-notifications />
+<x-admin.background-run-notice />
 @if(auth()->user()?->isAdmin() && !request()->routeIs('security.mfa.*') && (!config('security.admin_mfa_required') || auth()->user()->tfa_secret !== null))
     <x-push-prompt />
 @endif

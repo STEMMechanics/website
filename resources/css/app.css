@@ -1738,6 +1738,12 @@ table tr.highlight-row {
     --feedback-tint: #f0f9ff;
     --feedback-border: #7dd3fc;
 }
+#sm-background-run-notice { transition: top 180ms ease; }
+@keyframes sm-background-run-in { from { opacity: 0; transform: translateY(-.35rem) scale(.99); } to { opacity: 1; transform: none; } }
+#sm-background-run-notice .sm-background-run-enter { animation: sm-background-run-in 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+    #sm-background-run-notice .sm-background-run-enter { animation: none; }
+}
 .sm-feedback-host.success, .sm-feedback-inline[data-tone="success"] { --feedback-accent: #166534; --feedback-tint: #f0fdf4; --feedback-border: #86efac; }
 .sm-feedback-host.warning, .sm-feedback-inline[data-tone="warning"] { --feedback-accent: #92400e; --feedback-tint: #fffbeb; --feedback-border: #fcd34d; }
 .sm-feedback-host.danger, .sm-feedback-host.error, .sm-feedback-inline[data-tone="danger"], .sm-feedback-inline[data-tone="error"] { --feedback-accent: #9f1239; --feedback-tint: #fff1f2; --feedback-border: #fda4af; }
@@ -1792,8 +1798,9 @@ body.swal2-toast-shown .swal2-container.swal2-top.sm-feedback-host {
     overflow-wrap: normal;
     word-break: normal;
 }
-.sm-row-actions { flex-wrap: nowrap; }
+.sm-row-actions { flex-wrap: nowrap; column-gap: .5rem; row-gap: .5rem; }
 .sm-row-actions > * { flex-shrink: 0; }
+.sm-row-actions > form { display: inline-flex; flex: 0 0 auto; }
 .sm-date-time { white-space: normal; overflow-wrap: normal; word-break: normal; }
 
 /* Keep the result footprint stable while replacing its contents with the loader. */
@@ -1818,7 +1825,7 @@ body.swal2-toast-shown .swal2-container.swal2-top.sm-feedback-host {
     pointer-events: none;
     background: color-mix(in srgb, var(--color-primary-color) 15%, transparent);
 }
-body:has([data-dynamic-list][aria-busy="true"]) .sm-loading-progress { visibility: visible; }
+body:has([data-dynamic-list][aria-busy="true"]:not([data-hide-global-progress])) .sm-loading-progress { visibility: visible; }
 .sm-loading-progress::before {
     content: "";
     display: block;
@@ -1826,8 +1833,22 @@ body:has([data-dynamic-list][aria-busy="true"]) .sm-loading-progress { visibilit
     height: 100%;
     background: var(--color-primary-color);
 }
-body:has([data-dynamic-list][aria-busy="true"]) .sm-loading-progress::before { animation: sm-loading-travel 1.3s ease-in-out infinite; }
+body:has([data-dynamic-list][aria-busy="true"]:not([data-hide-global-progress])) .sm-loading-progress::before { animation: sm-loading-travel 1.3s ease-in-out infinite; }
 @keyframes sm-loading-travel { from { transform: translateX(-100%); } to { transform: translateX(390%); } }
+
+.sm-progress-flow {
+    background-image: repeating-linear-gradient(135deg, #0369a1 0 10px, #38bdf8 10px 20px);
+    background-size: 28.284271px 28.284271px;
+    animation: sm-progress-flow 900ms linear infinite;
+}
+@keyframes sm-progress-flow {
+    from { background-position: 0 0; }
+    to { background-position: 28.284271px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sm-progress-flow { animation: none; }
+}
+
 
 /* The popup itself has finite enter/leave animations so SweetAlert can finish closing it. */
 .swal2-container.sm-feedback-host .sm-feedback-card.sm-feedback-enter { animation: sm-feedback-in 180ms ease-out; }
@@ -1863,7 +1884,7 @@ body:has([data-dynamic-list][aria-busy="true"]) .sm-loading-progress::before { a
     .sm-feedback-inline, .sm-feedback-card::before, .sm-feedback-card::after,
     .sm-feedback-inline::before, .sm-feedback-inline::after,
     .sm-loading-progress::before, .sm-list-spinner { animation: none; }
-    body:has([data-dynamic-list][aria-busy="true"]) .sm-loading-progress::before { animation: none; width: 100%; }
+    body:has([data-dynamic-list][aria-busy="true"]:not([data-hide-global-progress])) .sm-loading-progress::before { animation: none; width: 100%; }
 }
 
 /* Collection views: desktop tables, mobile lists and sheets share the same controls. */

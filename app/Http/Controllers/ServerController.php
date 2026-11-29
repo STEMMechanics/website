@@ -164,23 +164,24 @@ class ServerController extends Controller
                 (string) $request->user()->id,
                 function (array $upload) use ($request): string {
                     $alreadyRunning = ServerBackupRun::query()
-                        ->where('type', ServerBackupRun::TYPE_FILE_IMPORT)
+                        ->whereIn('type', [ServerBackupRun::TYPE_FILES, ServerBackupRun::TYPE_FILE_IMPORT])
                         ->whereIn('status', [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
                         ->exists();
                     if ($alreadyRunning) {
-                        throw new \RuntimeException('Another file backup is being validated. Wait for it to finish before starting another import.');
+                        throw new \RuntimeException('A file backup operation is already in progress. Wait for it to finish before starting another.');
                     }
 
                     $run = ServerBackupRun::query()->create([
                         'type' => ServerBackupRun::TYPE_FILE_IMPORT,
                         'status' => ServerBackupRun::STATUS_QUEUED,
-                        'progress' => 5,
+                        'progress' => 0,
                         'message' => 'File backup validation queued…',
                         'result' => [
                             'upload_id' => (string) $upload['upload_id'],
                             'filename' => (string) $upload['filename'],
                         ],
                         'requested_by' => $request->user()?->id,
+                        'return_url' => $this->requestedReturnUrl($request),
                     ]);
 
                     return (string) $run->id;
@@ -198,7 +199,7 @@ class ServerController extends Controller
         }
     }
 
-    public function admin_file_backup_show(Request $request, string $mode, string $filename): View
+    public function admin_file_backup_show(Request $request, string $mode, string $filename): View|RedirectResponse
     {
         $pathPrefix = trim((string) $request->query('path', ''), '/');
 
@@ -207,13 +208,11 @@ class ServerController extends Controller
                 'mode' => $mode,
                 'filename' => basename($filename),
             ]);
+            if ((string) $run->requested_by === (string) $request->user()?->id) {
+                $run->forceFill(['return_url' => $request->fullUrl()])->save();
+            }
 
-            return view('admin.server.backup-preparing', [
-                'run' => $run->payload(),
-                'statusUrl' => route('admin.server.backups.status', $run),
-                'returnUrl' => $request->fullUrl(),
-                'title' => 'Preparing file backup',
-            ]);
+            return redirect()->route('admin.server.backups');
         }
 
         return view('admin.server.file-backup', $this->fileBackupViewData($mode, $filename, $pathPrefix));
@@ -353,13 +352,57 @@ class ServerController extends Controller
 
     public function admin_backup_status(ServerBackupRun $backupRun): JsonResponse
     {
+        abort_unless((string) $backupRun->requested_by === (string) request()->user()?->id, 404);
         $backupRun->recoverIfStale();
 
         return response()->json(['run' => $backupRun->fresh()->payload()]);
     }
 
+    public function admin_background_runs(Request $request): JsonResponse
+    {
+        $userId = (string) $request->user()->id;
+        $this->recoverStaleBackupRuns();
+
+        $runs = ServerBackupRun::query()
+            ->where('requested_by', $userId)
+            ->where(function ($query): void {
+                $query->whereIn('status', [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
+                    ->orWhere(function ($finished): void {
+                        $finished->whereIn('status', [ServerBackupRun::STATUS_COMPLETED, ServerBackupRun::STATUS_FAILED])
+                            ->whereNull('notification_dismissed_at')
+                            ->where('finished_at', '>=', now()->subDays(3));
+                    });
+            })
+            ->orderByRaw("CASE WHEN status IN (?, ?) THEN 0 ELSE 1 END", [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
+            ->latest('created_at')
+            ->limit(10)
+            ->get()
+            ->map(fn (ServerBackupRun $run): array => $run->payload())
+            ->values();
+
+        $fileBackupBusy = ServerBackupRun::query()
+            ->whereIn('type', [ServerBackupRun::TYPE_FILES, ServerBackupRun::TYPE_FILE_IMPORT])
+            ->whereIn('status', [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
+            ->exists();
+
+        return response()->json([
+            'runs' => $runs,
+            'file_backup_busy' => $fileBackupBusy,
+        ]);
+    }
+
+    public function admin_background_run_dismiss(Request $request, ServerBackupRun $backupRun): JsonResponse
+    {
+        abort_unless((string) $backupRun->requested_by === (string) $request->user()->id, 404);
+
+        $backupRun->forceFill(['notification_dismissed_at' => now()])->save();
+
+        return response()->json(['dismissed' => true]);
+    }
+
     public function admin_backup_download(ServerBackupRun $backupRun): SymfonyResponse
     {
+        abort_unless((string) $backupRun->requested_by === (string) request()->user()?->id, 404);
         abort_unless($backupRun->status === ServerBackupRun::STATUS_COMPLETED, 404);
         $path = (string) ($backupRun->result['archive_path'] ?? '');
         $name = basename((string) ($backupRun->result['archive_name'] ?? 'backup.zip'));
@@ -2319,6 +2362,20 @@ class ServerController extends Controller
                 ->get()
                 ->map(fn (ServerBackupRun $run): array => $run->payload())
                 ->values(),
+            'activeFileBackupRuns' => ServerBackupRun::query()
+                ->whereIn('type', [ServerBackupRun::TYPE_FILES, ServerBackupRun::TYPE_FILE_IMPORT, ServerBackupRun::TYPE_INSPECTION, ServerBackupRun::TYPE_BACKUP_ARCHIVE])
+                ->whereIn('status', [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
+                ->latest()
+                ->get(),
+            'activeFileBackupBusy' => ServerBackupRun::query()
+                ->whereIn('type', [ServerBackupRun::TYPE_FILES, ServerBackupRun::TYPE_FILE_IMPORT])
+                ->whereIn('status', [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
+                ->exists(),
+            'activeDatabaseBackupRuns' => ServerBackupRun::query()
+                ->where('type', ServerBackupRun::TYPE_DATABASE)
+                ->whereIn('status', [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
+                ->latest()
+                ->get(),
         ];
     }
 
@@ -2340,15 +2397,43 @@ class ServerController extends Controller
     /** @param array<string, mixed> $parameters */
     private function queueTrackedOperation(Request $request, string $type, array $parameters = []): RedirectResponse|JsonResponse
     {
-        $run = $this->findOrCreateBackupRun($request, $type, $parameters);
+        $exclusiveTypes = in_array($type, [ServerBackupRun::TYPE_FILES, ServerBackupRun::TYPE_FILE_IMPORT], true)
+            ? [ServerBackupRun::TYPE_FILES, ServerBackupRun::TYPE_FILE_IMPORT]
+            : [$type];
+        $activeRun = ServerBackupRun::query()
+            ->whereIn('type', $exclusiveTypes)
+            ->whereIn('status', [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
+            ->latest()
+            ->first();
+
+        if ($activeRun instanceof ServerBackupRun) {
+            $sameRequest = $activeRun->type === $type
+                && (string) $activeRun->requested_by === (string) $request->user()?->id
+                && $this->backupRunMatches($activeRun, $parameters);
+
+            if (! $sameRequest) {
+                $message = in_array($type, [ServerBackupRun::TYPE_FILES, ServerBackupRun::TYPE_FILE_IMPORT], true)
+                    ? 'A file backup operation is already in progress. Wait for it to finish before starting another.'
+                    : 'This operation is already in progress. Wait for it to finish before starting another.';
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => $message], 409);
+                }
+
+                session()->flash('message', $message);
+                session()->flash('message-title', 'Backup already in progress');
+                session()->flash('message-type', 'warning');
+
+                return redirect()->back();
+            }
+
+            $run = $activeRun;
+        } else {
+            $run = $this->findOrCreateBackupRun($request, $type, $parameters);
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['run' => $run->fresh()->payload()], 202);
         }
-
-        session()->flash('message', 'The operation was queued. You can leave this page while it runs.');
-        session()->flash('message-title', 'Queued');
-        session()->flash('message-type', 'success');
 
         return redirect()->back();
     }
@@ -2361,6 +2446,11 @@ class ServerController extends Controller
         $run = ServerBackupRun::query()
             ->where('type', $type)
             ->whereIn('status', [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
+            ->when($type === ServerBackupRun::TYPE_BACKUP_ARCHIVE, function ($query) use ($parameters): void {
+                foreach ($parameters as $key => $value) {
+                    $query->where('result->'.$key, $value);
+                }
+            })
             ->latest()
             ->first();
 
@@ -2368,7 +2458,7 @@ class ServerController extends Controller
             $run = ServerBackupRun::query()->create([
                 'type' => $type,
                 'status' => ServerBackupRun::STATUS_QUEUED,
-                'progress' => 5,
+                'progress' => 0,
                 'message' => match ($type) {
                     ServerBackupRun::TYPE_DATABASE => 'Database backup queued…',
                     ServerBackupRun::TYPE_FILES => 'Full file backup queued…',
@@ -2377,12 +2467,45 @@ class ServerController extends Controller
                 },
                 'result' => $parameters,
                 'requested_by' => $request->user()?->id,
+                'return_url' => $this->requestedReturnUrl($request),
             ]);
 
             RunServerBackup::dispatch((string) $run->id);
         }
 
         return $run;
+    }
+
+    /** @param array<string, mixed> $parameters */
+    private function backupRunMatches(ServerBackupRun $run, array $parameters): bool
+    {
+        $result = is_array($run->result) ? $run->result : [];
+        foreach ($parameters as $key => $value) {
+            if (($result[$key] ?? null) !== $value) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function requestedReturnUrl(Request $request): string
+    {
+        $candidate = trim((string) ($request->input('return_url') ?: $request->headers->get('referer', '')));
+        $fallback = route('admin.server.backups');
+        if ($candidate === '') {
+            return $fallback;
+        }
+
+        $candidateHost = parse_url($candidate, PHP_URL_HOST);
+        $requestHost = $request->getHost();
+        $scheme = parse_url($candidate, PHP_URL_SCHEME);
+        if (($candidateHost !== null && ! hash_equals(strtolower($requestHost), strtolower((string) $candidateHost)))
+            || ($scheme !== null && ! in_array(strtolower((string) $scheme), ['http', 'https'], true))) {
+            return $fallback;
+        }
+
+        return $candidate;
     }
 
     private function fileBackupViewData(string $mode, string $filename, string $pathPrefix = ''): array

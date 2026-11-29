@@ -33,7 +33,7 @@ class ServerBackupRun extends Model
 
     protected $fillable = [
         'type', 'status', 'progress', 'message', 'error_message', 'result',
-        'requested_by', 'started_at', 'finished_at',
+        'requested_by', 'started_at', 'finished_at', 'return_url', 'notification_dismissed_at',
     ];
 
     protected $casts = [
@@ -41,6 +41,7 @@ class ServerBackupRun extends Model
         'result' => 'array',
         'started_at' => 'datetime',
         'finished_at' => 'datetime',
+        'notification_dismissed_at' => 'datetime',
     ];
 
     public function isFinished(): bool
@@ -82,8 +83,43 @@ class ServerBackupRun extends Model
 
     public function payload(): array
     {
-        $downloadUrl = $this->status === self::STATUS_COMPLETED && filled($this->result['archive_path'] ?? null)
+        $result = is_array($this->result) ? $this->result : [];
+        if ($this->type === self::TYPE_FILES
+            && $this->status === self::STATUS_COMPLETED
+            && filled($result['run_path'] ?? null)
+            && ! filled($result['archive_path'] ?? null)) {
+            $snapshotName = basename((string) $result['run_path']);
+            $archiveRun = static::query()
+                ->where('type', self::TYPE_BACKUP_ARCHIVE)
+                ->where('status', self::STATUS_COMPLETED)
+                ->where('result->source_mode', 'full')
+                ->where('result->source_filename', $snapshotName)
+                ->latest('finished_at')
+                ->get()
+                ->first(function (self $archive): bool {
+                    $archivePath = (string) (($archive->result['archive_path'] ?? '') ?: '');
+                    return $archivePath !== '' && is_file($archivePath);
+                });
+
+            if ($archiveRun instanceof self) {
+                $archiveResult = is_array($archiveRun->result) ? $archiveRun->result : [];
+                $result['archive_path'] = $archiveResult['archive_path'] ?? null;
+                $result['archive_name'] = $archiveResult['archive_name'] ?? 'backup.zip';
+            }
+        }
+        $downloadUrl = $this->status === self::STATUS_COMPLETED && filled($result['archive_path'] ?? null)
             ? route('admin.server.backups.download', $this)
+            : null;
+        $downloadName = $downloadUrl !== null
+            ? basename((string) ($result['archive_name'] ?? 'backup.zip'))
+            : null;
+        $archivePrepareUrl = $this->type === self::TYPE_FILES
+            && $this->status === self::STATUS_COMPLETED
+            && filled($result['run_path'] ?? null)
+            ? route('admin.server.files.archive', [
+                'mode' => 'full',
+                'filename' => basename((string) $result['run_path']),
+            ])
             : null;
 
         return [
@@ -95,6 +131,37 @@ class ServerBackupRun extends Model
             'error_message' => (string) ($this->error_message ?? ''),
             'finished' => $this->isFinished(),
             'download_url' => $downloadUrl,
+            'download_name' => $downloadName,
+            'archive_prepare_url' => $archivePrepareUrl,
+            'context' => $this->notificationContext(),
+            'return_url' => (string) ($this->return_url ?? ''),
+            'created_at' => $this->created_at?->toIso8601String(),
         ];
+    }
+
+    private function notificationContext(): string
+    {
+        $result = is_array($this->result) ? $this->result : [];
+        $filename = basename((string) ($result['source_filename'] ?? $result['filename'] ?? ''));
+        $mode = ucfirst((string) ($result['source_mode'] ?? $result['mode'] ?? ''));
+        if ($this->type === self::TYPE_BACKUP_ARCHIVE && $filename === '') {
+            $archiveName = basename((string) ($result['archive_name'] ?? ''));
+            if (str_starts_with($archiveName, 'file-backup-') && str_ends_with($archiveName, '.zip')) {
+                $filename = substr($archiveName, strlen('file-backup-'), -strlen('.zip'));
+            }
+        }
+
+        return match ($this->type) {
+            self::TYPE_DATABASE => filled($result['filename'] ?? null)
+                ? 'Backup file: '.basename((string) $result['filename'])
+                : 'Database snapshot',
+            self::TYPE_FILES => 'Full snapshot of site files',
+            self::TYPE_INSPECTION => trim(($mode !== '' ? $mode.' backup' : 'Backup').' contents'.($filename !== '' ? ': '.$filename : '')),
+            self::TYPE_BACKUP_ARCHIVE => trim(($mode !== '' ? $mode.' backup ZIP' : 'Backup ZIP').($filename !== '' ? ': '.$filename : '')),
+            self::TYPE_FILE_IMPORT => 'Uploaded archive: '.$filename,
+            self::TYPE_MEDIA_ARCHIVE => 'All media files',
+            self::TYPE_FINANCE_ARCHIVE => 'All finance files',
+            default => 'Background operation',
+        };
     }
 }
