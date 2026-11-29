@@ -696,8 +696,11 @@ window.SM.multiTravelNotesPreview = (item, workshopCatalog = [], locationCatalog
     const generated = generatedMultiTravelNotes(entries);
     const template = String(item?.notes ?? '').trim();
     if (/\{(?:date|location|duration)\}/.test(template)) {
+        const previewEntries = entries.filter(entry => !entry.spacing
+            && (entry.description !== '' || entry.date !== '' || entry.location !== '' || entry.duration !== ''));
+        if (previewEntries.length === 0) return template;
         return template.split(/\r\n|\r|\n/).flatMap(line => /\{(?:date|location|duration)\}/.test(line)
-            ? entries.filter(entry => !entry.spacing && (entry.description !== '' || entry.date !== '' || entry.duration !== '')).map(entry => {
+            ? previewEntries.map(entry => {
                 let text = line;
                 if (!entry.date) text = text.replace(/\{date\}\s*-\s*/, '');
                 if (!entry.location) text = text.replace(/\s*[-–,]\s*\{location\}/, '').replace(/\{location\}\s*[-–,]\s*/, '');
