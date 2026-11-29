@@ -20,7 +20,7 @@
 
     <x-container>
 
-        <div class="mb-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm" x-data="fileBackupArchive({{ \Illuminate\Support\Js::encode($archiveRun) }}, {{ \Illuminate\Support\Js::encode(route('admin.server.files.archive', ['mode' => $backupMode, 'filename' => $backup['filename']])) }}, {{ \Illuminate\Support\Js::encode(route('admin.server.backups.status', ['backupRun' => '__RUN_ID__'])) }})" x-init="init()">
+        <div class="mb-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm" x-data="fileBackupArchive({{ \Illuminate\Support\Js::encode($archiveRun) }}, {{ \Illuminate\Support\Js::encode(route('admin.server.files.archive', ['mode' => $backupMode, 'filename' => $backup['filename']])) }})" x-init="init()">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <div class="font-semibold text-gray-900">Download complete backup</div>
@@ -30,11 +30,6 @@
                     @csrf
                     <x-ui.button type="submit" color="outline" x-bind:disabled="run && !run.finished">Prepare ZIP</x-ui.button>
                 </form>
-            </div>
-            <div x-show="run" x-cloak class="mt-4 rounded-md border p-3" :class="statusClass()">
-                <div class="text-sm" x-text="$SM.get(run, 'status') === 'failed' ? $SM.get(run, 'error_message') : $SM.get(run, 'message')"></div>
-                <div x-show="run && !run.finished" class="mt-2 h-2 overflow-hidden rounded-full bg-white"><div class="h-full animate-pulse rounded-full bg-sky-600" :style="progressStyle()"></div></div>
-                <a x-show="$SM.get(run, 'download_url')" :href="downloadUrl()" class="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-primary-color hover:underline"><i class="fa-solid fa-download"></i> Download ZIP</a>
             </div>
         </div>
 
@@ -339,36 +334,33 @@
 </x-layout>
 
 <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
-    window.fileBackupArchive = (initialRun, startUrl, statusTemplate) => ({
+    window.fileBackupArchive = (initialRun, startUrl) => ({
         run: initialRun,
-        statusClass() {
-            if (this.run && this.run.status === 'failed') return 'border-red-200 bg-red-50';
-            if (this.run && this.run.status === 'completed') return 'border-green-200 bg-green-50';
-            return 'border-sky-200 bg-sky-50';
+        init() {
+            window.addEventListener('sm:server-backup-run-updated', (event) => {
+                if (event.detail?.type === 'backup_archive') this.run = event.detail;
+            });
         },
-        progressStyle() {
-            const progress = this.run ? Number(this.run.progress || 0) : 0;
-            return 'width:' + Math.max(5, Number.isFinite(progress) ? progress : 0) + '%';
-        },
-        downloadUrl() {
-            return this.run && this.run.download_url ? this.run.download_url : '';
-        },
-        init() { if (this.run && !this.run.finished) this.poll(); },
         async start(event) {
-            const response = await fetch(startUrl, { method: 'POST', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: new FormData(event.target) });
-            const payload = await response.json();
-            this.run = payload.run;
-            if (this.run && !this.run.finished) this.poll();
-        },
-        poll() {
-            window.setTimeout(async () => {
-                try {
-                    const response = await fetch(statusTemplate.replace('__RUN_ID__', encodeURIComponent(this.run.id)), { headers: { 'Accept': 'application/json' } });
-                    const payload = await response.json();
-                    this.run = payload.run;
-                    if (this.run && !this.run.finished) this.poll();
-                } catch (error) { this.poll(); }
-            }, 1500);
+            if (this.run && !this.run.finished) return;
+            const formData = new FormData(event.target);
+            formData.set('return_url', window.location.href);
+            try {
+                const response = await fetch(startUrl, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    body: formData,
+                });
+                const payload = await response.json();
+                if (!response.ok || !payload.run) {
+                    window.SM?.notice?.('Could not prepare ZIP', payload.message || 'Unable to queue the ZIP download.', 'warning', { toast: true });
+                    return;
+                }
+                this.run = payload.run;
+                window.dispatchEvent(new CustomEvent('sm:server-backup-run-queued', { detail: payload.run }));
+            } catch (error) {
+                window.SM?.notice?.('Could not prepare ZIP', error?.message || 'Unable to queue the ZIP download.', 'danger', { toast: true });
+            }
         },
     });
     window.SM.whenAlpineReady(() => Alpine.data('fileBackupArchive', window.fileBackupArchive));

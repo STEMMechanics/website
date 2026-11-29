@@ -95,7 +95,13 @@ class RunServerBackup implements ShouldQueue
             $message = 'File backup validated and ready to review.';
         } else {
             [$rootPath, $archiveName] = $this->archiveSource($run->type, $request, $files);
-            $result = $this->createArchive($rootPath, $archiveName, (string) $run->id);
+            $result = array_merge(
+                $this->createArchive($rootPath, $archiveName, (string) $run->id),
+                [
+                    'source_mode' => $request['mode'] ?? null,
+                    'source_filename' => $request['filename'] ?? null,
+                ]
+            );
             $message = 'Download is ready: '.$result['archive_name'];
         }
 
@@ -110,6 +116,30 @@ class RunServerBackup implements ShouldQueue
             'result' => $result,
             'finished_at' => now(),
         ]);
+
+        if ($run->type === ServerBackupRun::TYPE_BACKUP_ARCHIVE
+            && (string) ($request['mode'] ?? '') === FileBackupService::MODE_FULL) {
+            $snapshotPath = $files->backupPath(
+                FileBackupService::MODE_FULL,
+                basename((string) ($request['filename'] ?? ''))
+            );
+            $snapshotRun = ServerBackupRun::query()
+                ->where('type', ServerBackupRun::TYPE_FILES)
+                ->where('status', ServerBackupRun::STATUS_COMPLETED)
+                ->where('result->run_path', $snapshotPath)
+                ->latest('finished_at')
+                ->first();
+
+            if ($snapshotRun instanceof ServerBackupRun) {
+                $snapshotResult = is_array($snapshotRun->result) ? $snapshotRun->result : [];
+                $snapshotRun->update([
+                    'result' => array_merge($snapshotResult, [
+                        'archive_path' => $result['archive_path'],
+                        'archive_name' => $result['archive_name'],
+                    ]),
+                ]);
+            }
+        }
     }
 
     private function runningMessage(string $type): string

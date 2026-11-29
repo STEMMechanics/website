@@ -659,7 +659,7 @@
                         <h2 class="text-lg font-semibold">{{ $isTicketedWorkshop ? 'Drop-In Attendance' : 'Attendance Records' }}</h2>
                         <p class="mt-1 text-sm text-slate-600"><span x-text="namedEntryCount()"></span> named records.</p>
                     </div>
-                    <div class="w-full md:max-w-xs">
+                    <div class="flex w-full justify-end md:max-w-xs">
                         <x-ui.input
                             id="anonymous-count"
                             type="number"
@@ -672,8 +672,10 @@
                             max="10000"
                             step="1"
                             inputmode="numeric"
-                            class="mb-0"
-                            fieldClasses="mt-1"
+                            :inline="true"
+                            class="mb-0 !w-fit"
+                            labelClass="whitespace-nowrap"
+                            fieldClasses="mt-0 w-16"
                         />
                     </div>
                 </div>

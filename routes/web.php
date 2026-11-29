@@ -463,6 +463,8 @@ Route::middleware(['admin', 'nocache'])->group(function () {
 
     Route::get('/admin/server', [ServerController::class, 'admin_index'])->name('admin.server.index');
     Route::get('/admin/server/backups', [ServerController::class, 'admin_backups'])->name('admin.server.backups');
+    Route::get('/admin/server/background-runs', [ServerController::class, 'admin_background_runs'])->name('admin.server.background-runs');
+    Route::post('/admin/server/background-runs/{backupRun}/dismiss', [ServerController::class, 'admin_background_run_dismiss'])->name('admin.server.background-runs.dismiss');
     Route::get('/admin/server/options', [SiteOptionController::class, 'index'])->name('admin.site_option.index');
     Route::get('/admin/server/options/create', [SiteOptionController::class, 'create'])->name('admin.site_option.create');
     Route::post('/admin/server/options', [SiteOptionController::class, 'store'])->name('admin.site_option.store');

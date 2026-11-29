@@ -5,25 +5,10 @@
         <div
             x-data="serverBackupRunner({
                 initialRuns: {{ \Illuminate\Support\Js::encode($activeBackupRuns) }},
-                statusUrl: {{ \Illuminate\Support\Js::encode(route('admin.server.backups.status', ['backupRun' => '__RUN_ID__'])) }},
+                fileBackupBusy: {{ \Illuminate\Support\Js::encode($activeFileBackupBusy) }},
             })"
             x-init="init()"
         >
-        <template x-for="run in runs" :key="run.id">
-            <div class="my-4 rounded-lg border p-4 shadow-sm" :class="run.status === 'failed' ? 'border-red-200 bg-red-50' : (run.status === 'completed' ? 'border-green-200 bg-green-50' : 'border-sky-200 bg-sky-50')" role="status">
-                <div class="flex items-start justify-between gap-4">
-                    <div>
-                        <div class="font-semibold" :class="run.status === 'failed' ? 'text-red-900' : (run.status === 'completed' ? 'text-green-900' : 'text-sky-950')" x-text="operationLabel(run.type)"></div>
-                        <div class="mt-1 text-sm" :class="run.status === 'failed' ? 'text-red-800' : (run.status === 'completed' ? 'text-green-800' : 'text-sky-800')" x-text="run.status === 'failed' ? $SM.get(run, 'error_message') : run.message"></div>
-                    </div>
-                    <span class="text-xs font-semibold uppercase tracking-wide" x-text="run.status"></span>
-                </div>
-                <div x-show="!run.finished" class="mt-3 h-2.5 overflow-hidden rounded-full bg-white/80">
-                    <div class="h-full rounded-full bg-sky-600 transition-all duration-700" :class="run.status === 'running' ? 'animate-pulse' : ''" :style="progressStyle(run)"></div>
-                </div>
-            </div>
-        </template>
-
         <div class="my-4 bg-white border border-gray-200 rounded-lg shadow-sm p-4">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
                 <h3 class="text-lg font-bold">Database Backup</h3>
@@ -66,7 +51,7 @@
             <h4 class="font-semibold mb-2">Available Backups</h4>
             <x-ui.dynamic-list name="admin-server-backups">
             <x-ui.collection-controls class="my-4" />
-            @if($databaseBackups->isEmpty())
+            @if($databaseBackups->isEmpty() && $activeDatabaseBackupRuns->isEmpty())
                 <p class="text-sm text-gray-600">No backup files found yet.</p>
             @else
                 <div class="overflow-auto border border-gray-200 rounded-lg">
@@ -80,6 +65,14 @@
                         </tr>
                         </thead>
                         <tbody>
+                        @foreach($activeDatabaseBackupRuns as $activeRun)
+                            <tr class="border-t border-sky-100 bg-sky-50">
+                                <td class="px-3 py-2 font-semibold text-sky-900" data-label="File">Database backup in progress</td>
+                                <td class="px-3 py-2 text-center!" data-label="Modified"><x-ui.date-time>{{ $activeRun->created_at?->format('Y-m-d H:i:s') }}</x-ui.date-time></td>
+                                <td class="px-3 py-2 text-center!" data-label="Size">—</td>
+                                <td class="px-3 py-2 text-center! font-semibold text-sky-800" data-label="Action">In progress</td>
+                            </tr>
+                        @endforeach
                         @foreach($databaseBackups as $backup)
                             <tr class="border-t border-gray-100">
                                 <td class="px-3 py-2 font-mono text-xs break-all" data-label="File">{{ $backup['filename'] }}</td>
@@ -117,7 +110,7 @@
                 <div class="flex items-center gap-3">
                     <form method="POST" action="{{ route('admin.server.files.backup-now') }}" @submit.prevent="startBackup($event, 'files')">
                         @csrf
-                        <x-ui.button type="submit" color="dark" x-bind:disabled="isRunning('files')">Full Backup Now</x-ui.button>
+                        <x-ui.button type="submit" color="dark" x-bind:disabled="isFileBackupBusy()">Full Backup Now</x-ui.button>
                     </form>
                 </div>
             </div>
@@ -134,13 +127,14 @@
                 data-chunk-url="{{ route('admin.server.files.imports.chunk', ['uploadId' => '__UPLOAD_ID__']) }}"
                 data-finish-url="{{ route('admin.server.files.imports.finish', ['uploadId' => '__UPLOAD_ID__']) }}"
                 data-chunk-size="{{ \App\Services\FileBackupUploadService::CHUNK_SIZE }}"
+                data-backup-busy="{{ $activeFileBackupBusy ? 'true' : 'false' }}"
             >
                 <h4 class="font-semibold text-gray-900">Upload a file backup to restore</h4>
                 <p class="mt-1 text-xs text-gray-600">Choose a ZIP created by the File Backups archive action. Large archives upload in resumable chunks. The archive is validated and added to this list; no files are restored until you review and confirm selected items. The origin must accept request bodies of at least 9 MiB.</p>
                 <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
                     <div class="min-w-0 flex-1">
                         <label for="file-backup-archive" class="mb-1 block text-sm font-medium text-gray-800">File backup archive (.zip)</label>
-                        <input id="file-backup-archive" type="file" accept=".zip,application/zip" class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold file:text-gray-800 file:shadow-sm file:ring-1 file:ring-gray-300 hover:file:bg-gray-100" />
+                        <input id="file-backup-archive" type="file" accept=".zip,application/zip" class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-md file:border file:border-gray-300 file:bg-white file:px-3 file:py-2 file:font-semibold file:text-gray-800 file:shadow-sm hover:file:bg-gray-100" />
                     </div>
                     <x-ui.button id="file-backup-upload-button" type="button" color="dark" disabled>Upload and validate</x-ui.button>
                 </div>
@@ -157,7 +151,8 @@
                 </div>
             </div>
 
-            @if($fileBackups->isEmpty())
+            <x-ui.dynamic-list name="admin-server-file-backups" :show-presets="false">
+            @if($fileBackups->isEmpty() && $activeFileBackupRuns->isEmpty())
                 <p class="text-sm text-gray-600">No file backups found yet.</p>
             @else
                 <div class="overflow-auto border border-gray-200 rounded-lg">
@@ -174,6 +169,35 @@
                         </tr>
                         </thead>
                         <tbody>
+                        @foreach($activeFileBackupRuns as $activeRun)
+                            @php
+                                $activeFileRunLabel = match ($activeRun->type) {
+                                    \App\Models\ServerBackupRun::TYPE_FILES => 'Full backup in progress',
+                                    \App\Models\ServerBackupRun::TYPE_FILE_IMPORT => 'Backup validation in progress',
+                                    \App\Models\ServerBackupRun::TYPE_INSPECTION => 'Backup contents in progress',
+                                    default => 'ZIP download in progress',
+                                };
+                                $activeFileRunMode = match ($activeRun->type) {
+                                    \App\Models\ServerBackupRun::TYPE_FILES => 'Full',
+                                    \App\Models\ServerBackupRun::TYPE_FILE_IMPORT => 'Import',
+                                    default => ucfirst((string) ($activeRun->result['mode'] ?? 'Backup')),
+                                };
+                                $activeFileRunAction = match ($activeRun->type) {
+                                    \App\Models\ServerBackupRun::TYPE_BACKUP_ARCHIVE => 'Preparing ZIP',
+                                    \App\Models\ServerBackupRun::TYPE_INSPECTION => 'Preparing contents',
+                                    default => 'In progress',
+                                };
+                            @endphp
+                            <tr class="border-t border-sky-100 bg-sky-50">
+                                <td class="px-3 py-2 font-semibold text-sky-900" data-label="Run">{{ $activeFileRunLabel }}</td>
+                                <td class="px-3 py-2 text-center" data-label="Mode">{{ $activeFileRunMode }}</td>
+                                <td class="px-3 py-2 text-center!" data-label="Created"><x-ui.date-time>{{ $activeRun->created_at?->format('Y-m-d H:i:s') }}</x-ui.date-time></td>
+                                <td class="px-3 py-2 text-center" data-label="Files">—</td>
+                                <td class="px-3 py-2 text-center" data-label="Deleted">—</td>
+                                <td class="px-3 py-2 text-center!" data-label="Size">—</td>
+                                <td class="px-3 py-2 text-center! font-semibold text-sky-800" data-label="Action">{{ $activeFileRunAction }}</td>
+                            </tr>
+                        @endforeach
                         @foreach($fileBackups as $backup)
                             @php($fileBackupReadable = (bool) ($backup['is_readable'] ?? true))
                             <tr class="border-t border-gray-100">
@@ -203,10 +227,19 @@
                                 <td class="px-3 py-2 text-center!" data-label="Size"><x-ui.nonbreaking>{{ \App\Helpers::bytesToString((int) $backup['size']) }}</x-ui.nonbreaking></td>
                                 <td class="text-center! px-3 py-2" data-label="Action">
                                     @if($fileBackupReadable)
-                                    <x-ui.row-action label="View files" icon="fa-solid fa-folder-open" tone="neutral" href="{{ route('admin.server.files.show', ['mode' => $backup['mode'], 'filename' => $backup['filename']]) }}" />
+                                    <form method="POST" action="{{ route('admin.server.files.archive', ['mode' => $backup['mode'], 'filename' => $backup['filename']]) }}" @submit.prevent="startBackup($event, 'backup_archive')" class="inline-flex">
+                                        @csrf
+                                        <x-ui.row-actions :menu="false">
+                                            <x-ui.row-action label="View files" icon="fa-solid fa-folder-open" tone="neutral" href="{{ route('admin.server.files.show', ['mode' => $backup['mode'], 'filename' => $backup['filename']]) }}" />
+                                            <x-ui.row-action label="Prepare and download ZIP" icon="fa-solid fa-download" tone="neutral" type="submit" x-bind:disabled="isRunning('backup_archive')" />
+                                        </x-ui.row-actions>
+                                    </form>
                                     @else
                                     <span class="text-gray-400" title="Backup run is not readable">
                                         <i class="fa-solid fa-folder-open"></i>
+                                    </span>
+                                    <span class="text-gray-400" title="Backup run is not readable">
+                                        <i class="fa-solid fa-download"></i>
                                     </span>
                                     @endif
                                 </td>
@@ -216,6 +249,7 @@
                     </x-ui.table>
                 </div>
             @endif
+            </x-ui.dynamic-list>
         </div>
 
         <div class="my-4 bg-white border border-gray-200 rounded-lg shadow-sm p-4">
@@ -258,15 +292,14 @@
 <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     window.serverBackupRunner = (config) => ({
         runs: Array.isArray(config.initialRuns) ? config.initialRuns : [],
-        timers: {},
+        fileBackupBusy: Boolean(config.fileBackupBusy),
 
         init() {
-            this.runs.filter((run) => !run.finished).forEach((run) => this.poll(run.id));
-            window.addEventListener('sm:server-backup-run-queued', (event) => {
-                const run = event.detail;
-                if (!run || !run.id) return;
-                this.upsert(run);
-                this.poll(run.id);
+            window.addEventListener('sm:server-backup-run-updated', (event) => {
+                if (event.detail?.id) this.upsert(event.detail);
+            });
+            window.addEventListener('sm:server-backup-system-state', (event) => {
+                this.fileBackupBusy = Boolean(event.detail?.fileBackupBusy);
             });
         },
 
@@ -274,63 +307,39 @@
             return this.runs.some((run) => run.type === type && !run.finished);
         },
 
-        progressStyle(run) {
-            const progress = Number(run && run.progress || 0);
-            return 'width: ' + Math.max(5, Number.isFinite(progress) ? progress : 0) + '%';
-        },
-
-        operationLabel(type) {
-            return ({ database: 'Database backup', files: 'Full file backup', file_import: 'File backup import', media_archive: 'Media files download', finance_archive: 'Finance files download', backup_archive: 'Backup download' })[type] || 'Server operation';
+        isFileBackupBusy() {
+            return this.fileBackupBusy || this.isRunning('files') || this.isRunning('file_import');
         },
 
         async startBackup(event, type) {
             if (this.isRunning(type)) return;
 
             const form = event.target;
-            const response = await fetch(form.action, {
-                method: 'POST',
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                body: new FormData(form),
-            });
-            const payload = await response.json();
-            if (!response.ok || !payload.run) {
-                this.runs.unshift({ id: `${type}-error`, type, status: 'failed', progress: 100, finished: true, message: '', error_message: payload.message || 'Unable to queue backup.' });
-                return;
-            }
+            const formData = new FormData(form);
+            formData.set('return_url', window.location.href);
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    body: formData,
+                });
+                const payload = await response.json();
+                if (!response.ok || !payload.run) {
+                    window.SM?.notice?.('Could not start operation', payload.message || 'Unable to queue the background operation.', 'warning', { toast: true });
+                    return;
+                }
 
-            this.upsert(payload.run);
-            this.poll(payload.run.id);
+                this.upsert(payload.run);
+                window.dispatchEvent(new CustomEvent('sm:server-backup-run-queued', { detail: payload.run }));
+            } catch (error) {
+                window.SM?.notice?.('Could not start operation', error?.message || 'Unable to queue the background operation.', 'danger', { toast: true });
+            }
         },
 
         upsert(run) {
             const index = this.runs.findIndex((item) => item.id === run.id);
             if (index === -1) this.runs.unshift(run);
             else this.runs.splice(index, 1, run);
-        },
-
-        poll(runId) {
-            window.clearTimeout(this.timers[runId]);
-            this.timers[runId] = window.setTimeout(async () => {
-                try {
-                    const url = config.statusUrl.replace('__RUN_ID__', encodeURIComponent(runId));
-                    const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
-                    const payload = await response.json();
-                    if (!response.ok || !payload.run) throw new Error('Unable to read backup status.');
-                    this.upsert(payload.run);
-                    if (payload.run.finished) {
-                        if (payload.run.status === 'completed' && payload.run.download_url) {
-                            window.location.assign(payload.run.download_url);
-                            window.setTimeout(() => { this.runs = this.runs.filter((run) => run.id !== runId); }, 5000);
-                        } else {
-                            window.setTimeout(() => window.location.reload(), 4000);
-                        }
-                    } else {
-                        this.poll(runId);
-                    }
-                } catch (error) {
-                    this.timers[runId] = window.setTimeout(() => this.poll(runId), 5000);
-                }
-            }, 1500);
         },
     });
     window.SM.whenAlpineReady(() => Alpine.data('serverBackupRunner', window.serverBackupRunner));
@@ -360,6 +369,7 @@
         let databaseImportElapsedTimer = null;
         let fileBackupUploadInProgress = false;
         let fileBackupQueued = false;
+        let fileBackupOperationBusy = fileBackupImport?.dataset.backupBusy === 'true';
         let activeFileBackupUploadId = null;
 
         const formatElapsed = (milliseconds) => {
@@ -437,8 +447,17 @@
             xhr.addEventListener('load', () => {
                 window.clearInterval(databaseImportElapsedTimer);
                 if (xhr.status >= 200 && xhr.status < 400) {
-                    databaseImportProgressMessage.textContent = 'Import finished. Refreshing…';
-                    window.location.reload();
+                    databaseImportProgressMessage.textContent = 'Import complete.';
+                    databaseImportProgressDetail.textContent = 'The available database backup list has been updated.';
+                    databaseImportProgressPercent.hidden = false;
+                    databaseImportProgressPercent.textContent = '100%';
+                    databaseImportProgressTrack.setAttribute('aria-valuenow', '100');
+                    databaseImportProgressBar.style.width = '100%';
+                    databaseImportInput.disabled = false;
+                    databaseImportInput.value = '';
+                    databaseImportInput.dispatchEvent(new CustomEvent('sm:file-upload-state', { detail: { uploading: false } }));
+                    window.SM?.refreshList?.('admin-server-backups');
+                    window.setTimeout(() => databaseImportProgress.classList.add('hidden'), 4000);
                     return;
                 }
 
@@ -571,6 +590,10 @@
 
         const startFileBackupUpload = async () => {
             if (fileBackupUploadInProgress || !fileBackupInput.files || fileBackupInput.files.length === 0) return;
+            if (fileBackupOperationBusy) {
+                window.SM?.notice?.('File backup in progress', 'Wait for the current file backup operation to finish before starting another.', 'warning', { toast: true });
+                return;
+            }
             const file = fileBackupInput.files[0];
             if (!file.name.toLowerCase().endsWith('.zip')) {
                 fileBackupSetProgress('Choose a ZIP file.', 'Only ZIP archives created by the File Backups archive action can be imported.');
@@ -660,12 +683,12 @@
                 }
 
                 fileBackupSetProgress('Upload complete. Validating archive…', 'The server is checking the ZIP contents and available storage before adding it to the backup list.', null, null, true);
-                const queued = await fileBackupRequest(finishUrl, 'POST', {});
+                const queued = await fileBackupRequest(finishUrl, 'POST', { return_url: window.location.href });
                 localStorage.removeItem(localKey);
                 activeFileBackupUploadId = null;
                 fileBackupQueued = true;
                 fileBackupCancelButton.classList.add('hidden');
-                fileBackupSetProgress('Archive queued for validation.', 'It will appear in File Backups when validation finishes. Review the files there and confirm any restore separately.', null, null, true);
+                fileBackupProgress.classList.add('hidden');
                 fileBackupInput.dispatchEvent(new CustomEvent('sm:file-upload-state', { detail: { uploading: false } }));
                 window.dispatchEvent(new CustomEvent('sm:server-backup-run-queued', { detail: queued.run }));
             } catch (error) {
@@ -689,7 +712,7 @@
             } finally {
                 fileBackupUploadInProgress = false;
                 fileBackupInput.disabled = false;
-                fileBackupUploadButton.disabled = fileBackupQueued || !fileBackupInput.files || fileBackupInput.files.length === 0;
+                fileBackupUploadButton.disabled = fileBackupOperationBusy || fileBackupQueued || !fileBackupInput.files || fileBackupInput.files.length === 0;
                 fileBackupCancelButton.disabled = fileBackupUploadInProgress;
             }
         };
@@ -715,7 +738,25 @@
 
         if (fileBackupInput instanceof HTMLInputElement && fileBackupUploadButton instanceof HTMLButtonElement) {
             fileBackupInput.addEventListener('change', () => {
-                fileBackupUploadButton.disabled = fileBackupQueued || !fileBackupInput.files || fileBackupInput.files.length === 0 || fileBackupUploadInProgress;
+                fileBackupUploadButton.disabled = fileBackupOperationBusy || fileBackupQueued || !fileBackupInput.files || fileBackupInput.files.length === 0 || fileBackupUploadInProgress;
+            });
+            window.addEventListener('sm:server-backup-run-updated', (event) => {
+                if (event.detail?.type !== 'file_import' || !event.detail.finished) return;
+                fileBackupQueued = false;
+                fileBackupOperationBusy = false;
+                fileBackupInput.value = '';
+                fileBackupUploadButton.disabled = true;
+                fileBackupProgress.classList.add('hidden');
+            });
+            window.addEventListener('sm:server-backup-run-updated', (event) => {
+                if (!['files', 'file_import'].includes(event.detail?.type)) return;
+                if (!event.detail.finished) fileBackupOperationBusy = true;
+                else if (event.detail.type === 'files' || event.detail.type === 'file_import') fileBackupOperationBusy = false;
+                fileBackupUploadButton.disabled = fileBackupOperationBusy || fileBackupQueued || !fileBackupInput.files || fileBackupInput.files.length === 0;
+            });
+            window.addEventListener('sm:server-backup-system-state', (event) => {
+                fileBackupOperationBusy = Boolean(event.detail?.fileBackupBusy);
+                fileBackupUploadButton.disabled = fileBackupOperationBusy || fileBackupQueued || !fileBackupInput.files || fileBackupInput.files.length === 0;
             });
             fileBackupUploadButton.addEventListener('click', startFileBackupUpload);
             fileBackupCancelButton.addEventListener('click', discardFileBackupUpload);
