@@ -23,6 +23,7 @@ class Expense extends Model
         'gst_amount',
         'receipt_document_path',
         'receipt_document_name',
+        'receipt_document_original_name',
         'receipt_document_text',
         'receipt_document_index_queued_at',
         'receipt_document_indexed_at',

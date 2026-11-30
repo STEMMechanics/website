@@ -11,7 +11,7 @@
         <x-ui.checkbox :id="'search-workshops-'.Str::uuid()" label="Workshops" :checked="$workshops" x-model="searchWorkshops" noWrapper inline />
         @if($showAdminScopes)
             <x-ui.checkbox :id="'search-media-'.Str::uuid()" label="Media" :checked="$media" x-model="searchMedia" noWrapper inline />
-            <x-ui.checkbox :id="'search-finance-'.Str::uuid()" label="Quotes and invoices" :checked="$finance" x-model="searchFinance" noWrapper inline />
+            <x-ui.checkbox :id="'search-finance-'.Str::uuid()" label="Quotes, invoices and expenses" :checked="$finance" x-model="searchFinance" noWrapper inline />
         @endif
         <p role="alert" class="text-sm text-red-700" x-show="searchScopeError" x-cloak>{{ $showAdminScopes ? 'Select at least one search area.' : 'Select at least one: Store or Workshops.' }}</p>
     </div>

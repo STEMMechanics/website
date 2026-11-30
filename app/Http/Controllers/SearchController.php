@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Media;
 use App\Models\Product;
@@ -30,7 +31,7 @@ class SearchController extends Controller
             'include_finance' => ['sometimes', 'boolean'],
             'media_type' => ['nullable', 'in:image,video,audio,pdf,other'],
             'media_visibility' => ['nullable', 'in:public,protected,private'],
-            'finance_type' => ['nullable', 'in:quote,invoice'],
+            'finance_type' => ['nullable', 'in:quote,invoice,expense'],
             'media_sort' => ['nullable', 'in:newest,oldest,name,filename'],
             'finance_sort' => ['nullable', 'in:newest,oldest,number_asc,number_desc'],
         ]);
@@ -175,7 +176,7 @@ class SearchController extends Controller
         } else {
             $quoteQuery->orderByDesc('quote_date')->orderByDesc('id');
         }
-        $quotes = $financeType === 'invoice' ? collect() : $quoteQuery->limit(10)
+        $quotes = in_array($financeType, ['invoice', 'expense'], true) ? collect() : $quoteQuery->limit(10)
             ->get()
             ->map(fn (Quote $quote): array => [
                 'kind' => 'Quote',
@@ -206,7 +207,7 @@ class SearchController extends Controller
         } else {
             $invoiceQuery->orderByDesc('issue_date')->orderByDesc('id');
         }
-        $invoices = $financeType === 'quote' ? collect() : $invoiceQuery->limit(10)
+        $invoices = in_array($financeType, ['quote', 'expense'], true) ? collect() : $invoiceQuery->limit(10)
             ->get()
             ->map(fn (Invoice $invoice): array => [
                 'kind' => 'Invoice',
@@ -218,6 +219,33 @@ class SearchController extends Controller
                 'sort_at' => $invoice->issue_date?->getTimestamp() ?? $invoice->created_at?->getTimestamp() ?? 0,
             ]);
 
+        $expenseQuery = Expense::query()
+            ->where(fn ($matches) => $matches
+                ->whereRaw("LOWER(invoice_id) LIKE LOWER(?) ESCAPE '!'", [$pattern])
+                ->orWhereRaw("LOWER(supplier) LIKE LOWER(?) ESCAPE '!'", [$pattern])
+                ->orWhereRaw("LOWER(description) LIKE LOWER(?) ESCAPE '!'", [$pattern])
+                ->orWhereRaw("LOWER(receipt_document_name) LIKE LOWER(?) ESCAPE '!'", [$pattern])
+                ->orWhereRaw("LOWER(receipt_document_original_name) LIKE LOWER(?) ESCAPE '!'", [$pattern])
+                ->orWhereRaw("LOWER(receipt_document_text) LIKE LOWER(?) ESCAPE '!'", [$pattern]));
+        if ($sort === 'oldest') {
+            $expenseQuery->orderBy('paid_on')->orderBy('id');
+        } elseif (in_array($sort, ['number_asc', 'number_desc'], true)) {
+            $expenseQuery->orderBy('invoice_id', $sort === 'number_asc' ? 'asc' : 'desc')->orderBy('id', $sort === 'number_asc' ? 'asc' : 'desc');
+        } else {
+            $expenseQuery->orderByDesc('paid_on')->orderByDesc('id');
+        }
+        $expenses = in_array($financeType, ['quote', 'invoice'], true) ? collect() : $expenseQuery->limit(10)
+            ->get()
+            ->map(fn (Expense $expense): array => [
+                'kind' => 'Expense',
+                'number' => trim((string) $expense->invoice_id) !== '' ? $expense->invoice_id : 'Expense #'.$expense->id,
+                'customer' => trim((string) $expense->supplier) !== '' ? $expense->supplier : 'No supplier',
+                'status' => $expense->paid_on?->format('j M Y') ?? 'Date not set',
+                'match' => $this->expenseMatchLabel($expense, $search),
+                'url' => route('admin.expense.edit', $expense),
+                'sort_at' => $expense->paid_on?->getTimestamp() ?? $expense->created_at?->getTimestamp() ?? 0,
+            ]);
+
         $compare = match ($sort) {
             'oldest' => fn (array $left, array $right): int => $left['sort_at'] <=> $right['sort_at'],
             'number_asc' => fn (array $left, array $right): int => strnatcasecmp($left['number'], $right['number']),
@@ -225,7 +253,34 @@ class SearchController extends Controller
             default => fn (array $left, array $right): int => $right['sort_at'] <=> $left['sort_at'],
         };
 
-        return $quotes->concat($invoices)->sort($compare)->take(12)->values();
+        return $quotes->concat($invoices)->concat($expenses)->sort($compare)->take(12)->values();
+    }
+
+    private function expenseMatchLabel(Expense $expense, string $search): string
+    {
+        $originalReceiptName = trim((string) $expense->receipt_document_original_name);
+        if ($originalReceiptName !== '' && mb_stripos($originalReceiptName, $search) !== false) {
+            return 'Original receipt filename: '.$originalReceiptName;
+        }
+
+        $receiptName = trim((string) $expense->receipt_document_name);
+        if ($receiptName !== '' && mb_stripos($receiptName, $search) !== false) {
+            return 'Receipt file: '.$receiptName;
+        }
+
+        if (mb_stripos((string) $expense->receipt_document_text, $search) !== false) {
+            return 'Receipt contents';
+        }
+
+        if (mb_stripos((string) $expense->invoice_id, $search) !== false) {
+            return 'Invoice ID: '.$expense->invoice_id;
+        }
+
+        if (mb_stripos((string) $expense->description, $search) !== false) {
+            return 'Description: '.$expense->description;
+        }
+
+        return 'Supplier: '.$expense->supplier;
     }
 
     private function financeMatchLabel(Quote|Invoice $record, string $search): string

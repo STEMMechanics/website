@@ -1,6 +1,6 @@
 @php($hasSearch = trim((string) $search) !== '')
 @php($isAdmin = (bool) (auth()->user()?->isAdmin() ?? false))
-@php($searchScopeLabel = $isAdmin ? 'media, quotes, invoices, workshops and store products' : ($storeSearchEnabled && $searchProducts ? ($searchWorkshops ? 'workshops and store products' : 'store products') : 'workshops'))
+@php($searchScopeLabel = $isAdmin ? 'media, quotes, invoices, expenses, workshops and store products' : ($storeSearchEnabled && $searchProducts ? ($searchWorkshops ? 'workshops and store products' : 'store products') : 'workshops'))
 
 <x-layout
     :title="$hasSearch ? ('Search: ' . $search) : 'Search'"
@@ -60,12 +60,13 @@
                             </fieldset>
                             <fieldset class="min-w-0 rounded-xl border border-gray-200 bg-white p-4" x-show="searchFinance" x-bind:disabled="!searchFinance" @disabled(!$searchFinance)>
                                 <legend class="px-1 font-semibold text-gray-900">Finance filters</legend>
-                                <p class="mb-4 text-sm text-gray-500">These controls apply only to quote and invoice results.</p>
+                                <p class="mb-4 text-sm text-gray-500">These controls apply only to quote, invoice, and expense results.</p>
                                 <div class="grid gap-4 sm:grid-cols-2">
                                     <x-ui.select data-search-filter id="finance_type" name="finance_type" label="Record type" class="mb-0">
-                                        <option value="" @selected(!request('finance_type'))>Quotes and invoices</option>
+                                        <option value="" @selected(!request('finance_type'))>Quotes, invoices and expenses</option>
                                         <option value="quote" @selected(request('finance_type') === 'quote')>Quotes</option>
                                         <option value="invoice" @selected(request('finance_type') === 'invoice')>Invoices</option>
+                                        <option value="expense" @selected(request('finance_type') === 'expense')>Expenses</option>
                                     </x-ui.select>
                                 </div>
                             </fieldset>
@@ -93,12 +94,12 @@
                                 </x-ui.select>
                             </fieldset>
                             <fieldset x-show="searchFinance" x-bind:disabled="!searchFinance" @disabled(!$searchFinance)>
-                                <legend class="mb-3 font-semibold text-gray-900">Quotes and invoices</legend>
-                                <x-ui.select name="finance_sort" label="Sort by" aria-label="Quotes and invoices sort by" class="mb-0">
+                                <legend class="mb-3 font-semibold text-gray-900">Finance records</legend>
+                                <x-ui.select name="finance_sort" label="Sort by" aria-label="Finance records sort by" class="mb-0">
                                     <option value="newest" @selected(request('finance_sort', 'newest') === 'newest')>Newest first</option>
                                     <option value="oldest" @selected(request('finance_sort') === 'oldest')>Oldest first</option>
-                                    <option value="number_asc" @selected(request('finance_sort') === 'number_asc')>Document number A–Z</option>
-                                    <option value="number_desc" @selected(request('finance_sort') === 'number_desc')>Document number Z–A</option>
+                                    <option value="number_asc" @selected(request('finance_sort') === 'number_asc')>Reference A–Z</option>
+                                    <option value="number_desc" @selected(request('finance_sort') === 'number_desc')>Reference Z–A</option>
                                 </x-ui.select>
                             </fieldset>
                         @endif
@@ -149,16 +150,16 @@
             @if($isAdmin && $searchFinance)
                 <section class="mb-8 rounded-3xl border border-gray-200 bg-gray-50 p-4 sm:p-6">
                     <div class="flex flex-wrap items-center justify-between gap-4">
-                        <h2 class="my-1 text-2xl font-bold">Quotes and invoices</h2>
+                        <h2 class="my-1 text-2xl font-bold">Quotes, invoices and expenses</h2>
                         <div class="text-sm text-gray-500">{{ number_format($adminFinance->count()) }} results</div>
                     </div>
                     @if($adminFinance->isEmpty())
-                        <p class="mt-4 text-sm text-gray-600">No quotes or invoices matched this search.</p>
+                        <p class="mt-4 text-sm text-gray-600">No finance records matched this search.</p>
                     @else
                         <div class="mt-4 divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
                             @foreach($adminFinance as $result)
                                 <a href="{{ $result['url'] }}" class="flex items-center gap-3 p-3 first:rounded-t-xl last:rounded-b-xl hover:bg-sky-50 sm:p-4">
-                                    <x-ui.badge :color="$result['kind'] === 'Quote' ? 'purple' : 'sky'" size="xs" class="w-20">{{ $result['kind'] }}</x-ui.badge>
+                                    <x-ui.badge :color="$result['kind'] === 'Quote' ? 'purple' : ($result['kind'] === 'Invoice' ? 'sky' : 'emerald')" size="xs" class="w-20">{{ $result['kind'] }}</x-ui.badge>
                                     <span class="min-w-0 flex-1">
                                         <span class="block truncate font-semibold text-gray-900">{{ $result['number'] }}</span>
                                         <span class="block truncate text-sm text-gray-600">{{ $result['customer'] }} · {{ $result['status'] }}</span>

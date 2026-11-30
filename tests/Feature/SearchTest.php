@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Expense;
 use App\Models\Location;
 use App\Models\Media;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\SiteOption;
 use App\Models\User;
+use App\Models\UserGroup;
 use App\Models\Workshop;
 use App\Support\ShopAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,6 +31,40 @@ class SearchTest extends TestCase
         $this->get(route('search.index', ['q' => 'robot', 'include_products' => 0, 'include_workshops' => 0]))
             ->assertOk()->assertViewHas('products', null)->assertViewHas('workshops', null)
             ->assertViewHas('searchScopeError', true)->assertSeeText('Select at least one: Store or Workshops.');
+    }
+
+    public function test_admin_finance_search_finds_an_expense_by_original_receipt_filename_after_rename(): void
+    {
+        $admin = User::factory()->create();
+        UserGroup::query()->create(['user_id' => $admin->id, 'slug' => 'admin']);
+        $reference = 'INV-2026-09-17-E0088268130';
+        $expense = Expense::factory()->create([
+            'created_by' => $admin->id,
+            'supplier' => 'Receipt supplier',
+            'description' => 'Equipment purchase',
+            'invoice_id' => '2026-09-17-E0088268130',
+            'paid_on' => '2026-09-17',
+        ]);
+        $receiptName = '260917-RECEIPT-SUPPLIER-EXP'.$expense->id.'-INV2026-09-17-E0088268130.pdf';
+        $originalReceiptName = $reference.'.pdf';
+        $expense->update([
+            'receipt_document_name' => $receiptName,
+            'receipt_document_original_name' => $originalReceiptName,
+        ]);
+
+        $this->actingAs($admin)->get(route('search.index', [
+            'q' => $reference,
+            'include_products' => 0,
+            'include_workshops' => 0,
+            'include_media' => 0,
+            'include_finance' => 1,
+            'finance_type' => 'expense',
+        ]))->assertOk()
+            ->assertViewHas('adminFinance', fn ($results) => $results->contains(fn (array $result): bool =>
+                $result['kind'] === 'Expense'
+                && $result['number'] === '2026-09-17-E0088268130'
+                && $result['url'] === route('admin.expense.edit', $expense)))
+            ->assertSeeText('Original receipt filename: '.$originalReceiptName);
     }
 
     public function test_product_and_workshop_refinements_do_not_filter_each_other(): void
