@@ -230,8 +230,11 @@ class SearchController extends Controller
 
     private function financeMatchLabel(Quote|Invoice $record, string $search): string
     {
-        $filename = $record->financeFiles->first()?->original_name
-            ?? $record->privateMediaFiles->first()?->name;
+        $financeFile = $record->financeFiles->first();
+        $mediaFile = $record->privateMediaFiles->first();
+        $filename = $financeFile !== null
+            ? $financeFile->original_name
+            : ($mediaFile !== null ? $mediaFile->name : null);
 
         if ($filename !== null) {
             return 'Attached file: '.$filename;
