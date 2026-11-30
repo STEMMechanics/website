@@ -524,7 +524,7 @@
         <div class="absolute inset-0 backdrop-blur-sm bg-black/40"></div>
         <div class="relative w-full mx-8 max-w-2xl bg-gray-50 p-2 rounded-lg shadow-lg" x-on:click.stop>
             <x-ui.button type="button" variant="plain" size="icon" aria-label="Close site search" class="sm-dialog-close absolute right-1 top-1 rounded-lg text-slate-500" x-on:click="showSearch = false"><i class="fa-solid fa-xmark" aria-hidden="true"></i></x-ui.button>
-            <form method="GET" action="{{ route('search.index') }}" class="p-3 sm:p-4" x-on:submit="$SM.validateSearchScopes($el, $event)">
+            <form method="GET" action="{{ route('search.index') }}" class="p-3 sm:p-4" x-on:submit="$SM.validateSearchScopes($el, $event, {{ \Illuminate\Support\Js::encode($isAdmin) }})">
                 <div class="mb-3 pr-10">
                     <label for="site-search-query" class="block text-lg font-semibold text-gray-900">Search</label>
                 </div>
@@ -532,7 +532,7 @@
                     <x-ui.input-control id="site-search-query" x-ref="siteSearchInput" type="search" name="q" placeholder="Search the site" class="min-w-0 flex-1 rounded-r-none" />
                     <x-ui.button type="submit" class="rounded-l-none shrink-0 px-4" aria-label="Search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></x-ui.button>
                 </div>
-                <x-ui.search-scopes />
+                <x-ui.search-scopes :media="$isAdmin" :finance="$isAdmin" :show-admin-scopes="$isAdmin" :allow-admin-only="$isAdmin" />
             </form>
         </div>
     </div>
@@ -542,6 +542,7 @@
     window.shopNavbarConfig = {
         workshopBookings: @js($workshopBookings),
         publicShopAvailable: {{ $publicShopAvailable ? 'true' : 'false' }},
+        isAdmin: @js($isAdmin),
         cartOpen: {{ (session('store-cart-open') || session('shop-cart-open')) && $publicShopAvailable ? 'true' : 'false' }},
         cartState: @js($shopCartPayload),
         routes: {
@@ -557,6 +558,9 @@
             showSearch: false,
             searchProducts: true,
             searchWorkshops: true,
+            isAdmin: Boolean(config.isAdmin),
+            searchMedia: Boolean(config.isAdmin),
+            searchFinance: Boolean(config.isAdmin),
             searchScopeError: false,
             pageMenuOpen: false,
             userMenuOpen: false,
@@ -889,6 +893,8 @@
             openSearchOverlay(scope = 'all') {
                 this.searchProducts = true;
                 this.searchWorkshops = scope !== 'store';
+                this.searchMedia = this.isAdmin;
+                this.searchFinance = this.isAdmin;
                 this.searchScopeError = false;
                 this.pageMenuOpen = false;
                 this.userMenuOpen = false;

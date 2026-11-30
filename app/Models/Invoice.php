@@ -197,6 +197,14 @@ class Invoice extends Model
     }
 
     /**
+     * @return MorphToMany<Media, $this>
+     */
+    public function privateMediaFiles(): MorphToMany
+    {
+        return $this->files('private');
+    }
+
+    /**
      * @return MorphToMany<FinanceFile, $this>
      */
     public function privateFinanceFiles(): MorphToMany
