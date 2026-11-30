@@ -2324,19 +2324,19 @@ Object.assign(window.SM, {
             totalCount: Number(detail.total || 0),
         }, 'refreshExistingNames');
     },
-    validateSearchScopes: (form, event) => {
+    validateSearchScopes: (form, event, allowAdminOnly = false) => {
         const data = Alpine.$data(form);
-        data.searchScopeError = !data.searchProducts && !data.searchWorkshops;
+        data.searchScopeError = !data.searchProducts && !data.searchWorkshops && !(allowAdminOnly && (data.searchMedia || data.searchFinance));
         if (data.searchScopeError) event.preventDefault();
     },
-    validateSearchScopeChange: (element, autoSubmit) => {
+    validateSearchScopeChange: (element, autoSubmit, allowAdminOnly = false) => {
         const data = Alpine.$data(element);
-        data.searchScopeError = !data.searchProducts && !data.searchWorkshops;
+        data.searchScopeError = !data.searchProducts && !data.searchWorkshops && !(allowAdminOnly && (data.searchMedia || data.searchFinance));
         if (autoSubmit && !data.searchScopeError) Alpine.nextTick(() => data.$refs?.searchForm?.requestSubmit());
     },
-    validateSearchAndOpenFilters: (form, event) => {
+    validateSearchAndOpenFilters: (form, event, allowAdminOnly = false) => {
         const data = Alpine.$data(form);
-        data.searchScopeError = !data.searchProducts && !data.searchWorkshops;
+        data.searchScopeError = !data.searchProducts && !data.searchWorkshops && !(allowAdminOnly && (data.searchMedia || data.searchFinance));
         if (data.searchScopeError) {
             event.preventDefault();
             form.querySelector('[data-open-dialog=search-filters]')?.click();
@@ -2344,7 +2344,10 @@ Object.assign(window.SM, {
         }
         form.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
     },
-    clearSearchFilters: (form) => form.querySelectorAll('[data-search-filter]').forEach((input) => { input.value = ''; }),
+    clearSearchFilters: (form) => form.querySelectorAll('[data-search-filter]').forEach((input) => {
+        if (input instanceof HTMLSelectElement) input.selectedIndex = 0;
+        else input.value = '';
+    }),
     clearUiSearch: (button, advancedActive, hadValue) => {
         const form = button.closest('form');
         const data = Alpine.$data(button);
