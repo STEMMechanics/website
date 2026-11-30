@@ -457,6 +457,7 @@ class ExpenseController extends Controller
         $this->deleteDocument($expense->receipt_document_path);
         $expense->receipt_document_path = null;
         $expense->receipt_document_name = null;
+        $expense->receipt_document_original_name = null;
         $expense->receipt_document_text = null;
         $expense->receipt_document_index_queued_at = null;
         $expense->receipt_document_indexed_at = null;
@@ -642,6 +643,11 @@ class ExpenseController extends Controller
 
         $expense->receipt_document_path = $storedPath;
         $expense->receipt_document_name = basename($storedPath);
+        $expense->receipt_document_original_name = mb_substr(
+            basename(str_replace('\\', '/', $file->getClientOriginalName())),
+            0,
+            255,
+        );
         $expense->receipt_document_text = $this->documentTextExtractor->extract($storedPath);
         $expense->receipt_document_index_queued_at = null;
         $expense->receipt_document_indexed_at = now();
