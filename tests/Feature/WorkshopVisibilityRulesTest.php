@@ -778,11 +778,12 @@ class WorkshopVisibilityRulesTest extends TestCase
             'hero_media_name' => $heroName,
         ]);
 
+        $laterOnlineStartsAt = now()->addDays(12)->setTime(17, 30);
         $laterOnlineWorkshop = Workshop::query()->create([
             'title' => 'Weekly Online Course',
             'content' => '<p>Course content</p>',
-            'starts_at' => now()->addDays(12)->setTime(17, 30),
-            'ends_at' => now()->addDays(12)->addHour(),
+            'starts_at' => $laterOnlineStartsAt,
+            'ends_at' => $laterOnlineStartsAt->copy()->addHour(),
             'publish_at' => now()->subDay(),
             'closes_at' => now()->addDays(11),
             'status' => 'open',
