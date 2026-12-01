@@ -695,7 +695,7 @@ const SMMediaPicker = {
                         <div class="mt-2 flex flex-wrap items-center justify-center gap-3">
                             <label class="inline-block bg-white border border-gray-300 hover:bg-gray-300 justify-center rounded-md text-gray-700 px-8 py-1.5 text-sm font-semibold leading-6 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 transition" for="media_upload">Select files</label>
                         </div>
-                        <input class="hidden" id="media_upload" name="media_upload" multiple type="file" x-on:change="$SMMediaPicker.upload(event.target.files)" x-bind:accept="$store.media.require_mime_type" x-bind:disabled="$store.media.uploading" />
+                        <input class="hidden" id="media_upload" name="media_upload" multiple type="file" x-on:change="$SMMediaPicker.upload($event.target.files)" x-bind:accept="$store.media.require_mime_type" x-bind:disabled="$store.media.uploading" />
                         <p class="text-xs mt-2">Maximum upload size: ${SM.bytesToString(SM.maxUploadSize())}</p>
                     </div>
                     <div x-show="$store.media.uploading" x-cloak class="flex h-full w-full flex-col items-center justify-center">
