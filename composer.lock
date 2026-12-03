@@ -132,25 +132,29 @@
         },
         {
             "name": "blaspsoft/blasp",
-            "version": "v4.0.1",
+            "version": "v4.5.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Blaspsoft/blasp.git",
-                "reference": "e0a2ea52cbe7987bcb06a07aedc5ff5b5d730ad6"
+                "reference": "9e6bc97e97a64d778028bc3f3a1da61b82da49d0"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Blaspsoft/blasp/zipball/e0a2ea52cbe7987bcb06a07aedc5ff5b5d730ad6",
-                "reference": "e0a2ea52cbe7987bcb06a07aedc5ff5b5d730ad6",
+                "url": "https://api.github.com/repos/Blaspsoft/blasp/zipball/9e6bc97e97a64d778028bc3f3a1da61b82da49d0",
+                "reference": "9e6bc97e97a64d778028bc3f3a1da61b82da49d0",
                 "shasum": ""
             },
             "require": {
-                "illuminate/support": "^8.0|^9.0|^10.0|^11.0|^12.0|^13.0",
+                "illuminate/support": "^10.0|^11.0|^12.0|^13.0",
                 "php": "^8.2"
             },
             "require-dev": {
-                "orchestra/testbench": "^10.0|^11.0",
-                "phpunit/phpunit": "^11.0|^12.5.12"
+                "orchestra/testbench": "^8.0|^9.0|^10.0|^11.0",
+                "phpunit/phpunit": "^10.5|^11.0|^12.5.12"
+            },
+            "suggest": {
+                "ext-intl": "Folds accented letters when the homoglyphs option is enabled",
+                "symfony/polyfill-intl-normalizer": "Folds accented letters when the homoglyphs option is enabled and ext-intl is not installed"
             },
             "type": "library",
             "extra": {
@@ -187,9 +191,9 @@
             ],
             "support": {
                 "issues": "https://github.com/Blaspsoft/blasp/issues",
-                "source": "https://github.com/Blaspsoft/blasp/tree/v4.0.1"
+                "source": "https://github.com/Blaspsoft/blasp/tree/v4.5.0"
             },
-            "time": "2026-03-27T07:00:36+00:00"
+            "time": "2026-11-03T15:20:12+00:00"
         },
         {
             "name": "brick/math",
