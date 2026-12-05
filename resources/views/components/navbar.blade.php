@@ -52,6 +52,7 @@
             'sms' => \App\Models\InboundSms::where('provider', 'smsflow')->where('topic', 'sms.incoming')->whereNull('acknowledged_at')->count(),
         ]) : ['refunds' => 0, 'orders' => 0, 'sms' => 0];
         $manualRefundQueueCount = $operationCounts['refunds'];
+        $squarePaymentReviewCount = $isAdmin ? app(\App\Services\SquarePaymentReview::class)->count() : 0;
         $financeAttention = $isAdmin ? app(\App\Services\Finance\FinanceAttention::class)->counts() : ['invoices' => 0, 'expenses' => 0];
         $workshopAttentionCount = $isAdmin
             ? (int) app(\App\Support\AdminBadgeCache::class)->remember('workshop-attention', fn () => app(\App\Services\WorkshopActionAttention::class)->count())
@@ -109,7 +110,7 @@
                     ['label' => 'Expenses', 'route' => route('admin.expense.index'), 'icon' => 'fa-solid fa-receipt', 'active' => ['admin.expense.*'], 'badge' => $financeAttention['expenses']],
                     ['label' => 'Refunds', 'route' => route('admin.payment.refunds'), 'icon' => 'fa-solid fa-coins', 'active' => ['admin.payment.refunds*'], 'badge' => $manualRefundQueueCount],
                     ['label' => 'Invoices', 'route' => route('admin.invoice.index'), 'icon' => 'fa-solid fa-file-invoice-dollar', 'active' => ['admin.invoice.*', 'admin.tax_adjustment.*'], 'badge' => $financeAttention['invoices']],
-                    ['label' => 'Payments', 'route' => route('admin.payment.index'), 'icon' => 'fa-solid fa-money-check-dollar', 'active' => ['admin.payment.index', 'admin.payment.create', 'admin.payment.edit', 'admin.payment.receipt', 'admin.payment.square.*', 'admin.payment.refund.manual']],
+                    ['label' => 'Payments', 'route' => route('admin.payment.index'), 'icon' => 'fa-solid fa-money-check-dollar', 'active' => ['admin.payment.index', 'admin.payment.create', 'admin.payment.edit', 'admin.payment.receipt', 'admin.payment.square.*', 'admin.payment.refund.manual'], 'badge' => $squarePaymentReviewCount, 'badge_title' => $squarePaymentReviewCount.' Square '.($squarePaymentReviewCount === 1 ? 'payment needs' : 'payments need').' review'],
                     ['label' => 'Sponsorships', 'route' => route('admin.sponsorship.index'), 'icon' => 'fa-solid fa-heart', 'active' => ['admin.sponsorship.*'], 'badge' => $sponsorshipApprovalCount, 'badge_title' => $sponsorshipApprovalCount.' sponsorship recognition '.($sponsorshipApprovalCount === 1 ? 'approval' : 'approvals').' pending'],
                     ['label' => 'Quotes', 'route' => route('admin.quote.index'), 'icon' => 'fa-regular fa-file-lines', 'active' => ['admin.quote.*']],
                     ['label' => 'Cost centres', 'route' => route('admin.cost-centre.index'), 'icon' => 'fa-solid fa-coins', 'active' => ['admin.cost-centre.*']],

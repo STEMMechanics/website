@@ -66,7 +66,7 @@ Scheduled for **{{ $workplan['newsletter']['sendAt']->format('D j M, g:ia') }}**
 
 [Review or change the newsletter]({{ route('admin.subscription.index') }}) before it is sent. Its subject, heading and content order remain locked unless an administrator changes them.
 
-@if($workplan['quotes']->isNotEmpty() || $workplan['orders']->isNotEmpty() || $workplan['lowStock']->isNotEmpty() || $workplan['interests']->isNotEmpty() || $workplan['openEnquiries']->isNotEmpty() || $workplan['overdue']->isNotEmpty() || $workplan['pendingTransfers']->isNotEmpty())
+@if($workplan['quotes']->isNotEmpty() || $workplan['orders']->isNotEmpty() || $workplan['lowStock']->isNotEmpty() || $workplan['interests']->isNotEmpty() || $workplan['openEnquiries']->isNotEmpty() || $workplan['overdue']->isNotEmpty() || $workplan['pendingTransfers']->isNotEmpty() || ($workplan['squarePaymentsToReview'] ?? 0) > 0)
 <div style="margin:30px 0 14px; padding-bottom:8px; border-bottom:2px solid #f59e0b; color:#0f172a; font-size:24px; line-height:1.2; font-weight:800;">Follow up</div>
 
 @if($workplan['quotes']->isNotEmpty())
@@ -118,6 +118,12 @@ Scheduled for **{{ $workplan['newsletter']['sendAt']->format('D j M, g:ia') }}**
 @foreach($workplan['overdue'] as $invoice)
 - [{{ $invoice->invoice_number }} – {{ $invoice->user?->getName() ?: $invoice->billing_name }}]({{ route('admin.invoice.edit', $invoice) }}), {{ money((float) $invoice->displayOutstandingAmount()) }}, due {{ $invoice->due_date?->format('j M') }}
 @endforeach
+@endif
+
+@if(($workplan['squarePaymentsToReview'] ?? 0) > 0)
+<div style="margin:22px 0 10px; color:#334155; font-size:18px; line-height:1.3; font-weight:800;">Square payments to review ({{ $workplan['squarePaymentsToReview'] }})</div>
+
+[Review completed Square payments that need allocating]({{ $workplan['squarePaymentReviewUrl'] }})
 @endif
 
 @if($workplan['pendingTransfers']->isNotEmpty())

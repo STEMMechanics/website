@@ -18,6 +18,17 @@ class AdminDashboardActions
         $now = now();
         $challengeActionKey = 'stemcraft-challenge:'.$now->format('Y-m');
         $dynamic = [];
+        $squareReview = app(SquarePaymentReview::class);
+        $squareReviewCount = $squareReview->count();
+        if ($squareReviewCount > 0) {
+            $dynamic[] = $this->card(
+                'Review Square payments',
+                $squareReviewCount.' '.($squareReviewCount === 1 ? 'completed Square payment needs' : 'completed Square payments need').' allocating.',
+                $squareReview->url(),
+                'fa-solid fa-money-check-dollar',
+                'amber',
+            );
+        }
         if (! $userId || ! $this->isDismissed($userId, $challengeActionKey)) {
             $dynamic[] = $this->card(
                 'Update STEMCraft monthly challenge',
