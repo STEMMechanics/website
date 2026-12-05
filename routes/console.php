@@ -273,6 +273,10 @@ Schedule::command('sponsorships:reconcile-pending')
     ->timezone(SponsorshipBillingScheduleService::TIMEZONE)
     ->withoutOverlapping();
 
+Schedule::command('payments:send-square-review-alerts')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
 Schedule::command('workplan:send-fortnightly')
     ->weeklyOn(0, '08:00')
     ->timezone((string) config('app.timezone', 'UTC'))

@@ -85,6 +85,9 @@ class WeeklyWorkplanService
             ->whereNull('completed_at')->orderByDesc('created_at')->limit(10)->get();
         $pendingTransfers = Payment::query()->pendingBankTransfers()->where('received_on', '<', now()->subDays(2))
             ->with('user')->orderBy('received_on')->limit(10)->get();
+        $squareReview = app(SquarePaymentReview::class);
+        $squarePaymentsToReview = $squareReview->count();
+        $squarePaymentReviewUrl = $squareReview->url();
         $newsletter = $this->newsletterPreview();
         $stats = [
             'page_views' => AnalyticsEvent::query()->where('event_type', AnalyticsEvent::TYPE_PAGE_VIEW)->whereBetween('created_at', [$lastStart, $lastEnd])->count(),
@@ -107,7 +110,7 @@ class WeeklyWorkplanService
             $key => $this->percentageChange((int) $stats[$key], $previous),
         ])->all();
 
-        return compact('weekStart', 'weekEnd', 'scheduledInvoices', 'dueInvoices', 'workshops', 'reminders', 'quotes', 'orders', 'interests', 'overdue', 'dashboardEnquiries', 'openEnquiries', 'pendingTransfers', 'newsletter', 'lowStock') + [
+        return compact('weekStart', 'weekEnd', 'scheduledInvoices', 'dueInvoices', 'workshops', 'reminders', 'quotes', 'orders', 'interests', 'overdue', 'dashboardEnquiries', 'openEnquiries', 'pendingTransfers', 'squarePaymentsToReview', 'squarePaymentReviewUrl', 'newsletter', 'lowStock') + [
             'stats' => $stats,
             'websiteChanges' => $websiteChanges,
         ];

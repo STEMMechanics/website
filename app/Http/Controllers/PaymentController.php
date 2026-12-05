@@ -12,6 +12,7 @@ use App\Models\Invoice;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\SquareApiService;
+use App\Services\SquarePaymentReview;
 use Illuminate\Http\Response;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -89,7 +90,7 @@ class PaymentController extends Controller
         ]);
     }
 
-    public function index(Request $request)
+    public function index(Request $request, SquarePaymentReview $squareReview)
     {
         $query = Payment::query()
             ->whereNull('refund_of_payment_id')
@@ -138,8 +139,12 @@ class PaymentController extends Controller
         $request->attributes->set('collection_preset_counts', [
             'All payments' => (clone $query)->count(),
             'Unallocated' => (clone $query)->tap($unallocatedFilter)->count(),
+            'Square payments to review' => $squareReview->apply(clone $query)->count(),
         ]);
         if ($request->boolean('unallocated_only')) $unallocatedFilter($query);
+        if ($request->boolean(SquarePaymentReview::FILTER)) {
+            $squareReview->apply($query);
+        }
 
 
         $payments = $query->orderBy('received_on', 'desc')->orderBy('created_at', 'desc')->tap(fn ($listingQuery) => app(\App\Services\SiteListControls::class)->apply($listingQuery))->paginate(\App\Support\ListPageSize::resolve(25))->onEachSide(1);
