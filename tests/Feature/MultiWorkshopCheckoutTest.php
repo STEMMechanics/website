@@ -441,7 +441,7 @@ class MultiWorkshopCheckoutTest extends TestCase
         $anchor = $workshops->first();
         $this->get(route('workshop.ticket.flow.start', $anchor))->assertOk()->assertDontSee('Book more workshops');
         $this->begin($anchor)->assertRedirect(route('workshop.ticket.flow.cart', $anchor));
-        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()->assertSee('Add workshop')->assertSee('Online Coding')->assertDontSee('@js(', false);
+        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()->assertSee('Add Online Coding')->assertSee('Online Coding')->assertDontSee('@js(', false);
         foreach ($workshops->skip(1) as $other) {
             $this->cartAction($anchor, 'add', $other)->assertSessionHasNoErrors();
         }
