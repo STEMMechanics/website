@@ -7,6 +7,11 @@ use Illuminate\Support\Collection;
 
 class WorkshopCheckoutSelection
 {
+    public function offersEnabled(): bool
+    {
+        return (bool) config('workshops.checkout_cross_sell', false);
+    }
+
     public function supportsCombined(Workshop $workshop): bool
     {
         return $workshop->registration === 'tickets' && ! $workshop->usesClassroomRegistration()
@@ -16,7 +21,7 @@ class WorkshopCheckoutSelection
     /** Public sessions can be combined across venues and online. */
     public function candidates(Workshop $anchor): Collection
     {
-        if (! $this->supportsCombined($anchor)) {
+        if (! $this->offersEnabled() || ! $this->supportsCombined($anchor)) {
             return collect();
         }
 

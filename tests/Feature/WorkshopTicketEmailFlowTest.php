@@ -707,7 +707,7 @@ class WorkshopTicketEmailFlowTest extends TestCase
             'surname' => 'Example',
             'email' => 'buyer@example.com',
             'phone' => '0400123456',
-        ])->assertRedirect(route('workshop.ticket.flow.cart', $workshop));
+        ])->assertRedirect(route('workshop.ticket.flow.payment', $workshop));
 
         $invalidVoucherResponse = $this->postJson(route('workshop.ticket.flow.voucher', $workshop), [
             'voucher_code' => 'NOPE',

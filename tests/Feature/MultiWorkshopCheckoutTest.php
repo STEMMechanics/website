@@ -28,7 +28,7 @@ class MultiWorkshopCheckoutTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['security.altcha_enabled' => false, 'services.square.location_id' => 'L123', 'services.square.application_id' => 'A123']);
+        config(['workshops.checkout_cross_sell' => true, 'security.altcha_enabled' => false, 'services.square.location_id' => 'L123', 'services.square.application_id' => 'A123']);
         Queue::fake();
         $this->freezeTime();
     }
@@ -58,6 +58,86 @@ class MultiWorkshopCheckoutTest extends TestCase
         ]])->assertSessionHasNoErrors();
     }
 
+    public function test_checkout_does_not_cross_sell_or_copy_ticket_quantities_by_default(): void
+    {
+        config(['workshops.checkout_cross_sell' => false]);
+        $anchor = $this->createTicketedWorkshop(['title' => 'Minecraft Lab', 'price' => '42']);
+        $other = $this->createTicketedWorkshop(['title' => 'STEM Makers Day', 'price' => '42']);
+        $this->begin($anchor, 2)->assertRedirect(route('workshop.ticket.flow.payment', $anchor));
+
+        $this->get(route('workshop.show', $other))->assertOk()
+            ->assertSee('Get tickets')
+            ->assertDontSee('Add to booking')
+            ->assertDontSee('Other workshops you may like');
+
+        $this->post(route('workshop.ticket.flow.join', $other))->assertRedirect(route('workshop.ticket.flow.start', $other));
+        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertRedirect(route('workshop.ticket.flow.payment', $anchor));
+        $this->postJson(route('workshop.ticket.flow.cart.update', $anchor), [
+            'action' => 'add', 'workshop_id' => $other->id,
+        ])->assertUnprocessable();
+        $this->assertSame(0, $other->tickets()->count());
+
+        $this->begin($other, 1)->assertRedirect(route('workshop.ticket.flow.payment', $other));
+        $this->assertSame(2, $anchor->tickets()->count());
+        $this->assertSame(1, $other->tickets()->count());
+    }
+
+    public function test_existing_combined_hold_can_be_reviewed_without_new_offers(): void
+    {
+        $anchor = $this->createTicketedWorkshop(['title' => 'Minecraft Lab', 'price' => '42']);
+        $other = $this->createTicketedWorkshop(['title' => 'STEM Makers Day', 'price' => '42']);
+        $this->begin($anchor);
+        $this->cartAction($anchor, 'add', $other)->assertSessionHasNoErrors();
+        config(['workshops.checkout_cross_sell' => false]);
+        $this->createTicketedWorkshop(['title' => 'Unselected Robotics']);
+
+        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()
+            ->assertSee('stem-pattern.svg')
+            ->assertSee('Workshops in your booking')
+            ->assertSee('STEM Makers Day')
+            ->assertDontSee('Add another workshop?')
+            ->assertDontSee('Unselected Robotics');
+        $this->cartAction($anchor, 'continue')->assertRedirect(route('workshop.ticket.flow.review', $anchor));
+        $this->reviewAll($anchor)->assertRedirect(route('workshop.ticket.flow.payment', $anchor));
+        $this->assertSame(2, $other->tickets()->count());
+    }
+
+    public function test_cart_distinguishes_optional_workshops_and_updates_held_ticket_subtotal(): void
+    {
+        $anchor = $this->createTicketedWorkshop(['title' => 'Minecraft Lab', 'price' => '42']);
+        $other = $this->createTicketedWorkshop([
+            'title' => 'STEM Makers Day',
+            'price' => '42',
+            'early_bird_price' => 30,
+            'early_bird_ticket_limit' => 1,
+            'early_bird_ends_at' => now()->addDay(),
+            'max_tickets' => 2,
+        ]);
+        $this->begin($anchor);
+        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()
+            ->assertSeeInOrder(['Remaining:', 'Current booking', '2 tickets · $84.00', 'Add another workshop?', '(Optional)', 'These are separate events.', '+$72.00 for 2 tickets', 'Continue with one workshop']);
+        $this->assertSame(0, $other->tickets()->count());
+
+        $this->postJson(route('workshop.ticket.flow.cart.update', $anchor), [
+            'action' => 'add', 'workshop_id' => $other->id,
+        ])->assertOk()
+            ->assertJsonPath('cart_summary.subtotal', '$156.00')
+            ->assertJsonPath('cart_summary.workshops.'.$other->id.'.count', 2)
+            ->assertJsonPath('cart_summary.workshops.'.$other->id.'.price', '$72.00');
+
+        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()
+            ->assertSeeInOrder(['Ticket subtotal', '2 workshops', '$156.00', 'Cancel', 'Review booking'])
+            ->assertSee('Remove');
+
+        $this->postJson(route('workshop.ticket.flow.cart.update', $anchor), [
+            'action' => 'remove', 'workshop_id' => $other->id,
+        ])->assertOk()
+            ->assertJsonPath('cart_summary.subtotal', '$84.00')
+            ->assertJsonPath('offers.'.$other->id.'.price', '+$72.00');
+        $this->cartAction($anchor, 'continue')->assertRedirect(route('workshop.ticket.flow.review', $anchor));
+        $this->assertSame(0, $other->tickets()->count());
+    }
+
     public function test_review_selections_match_reserved_tickets_including_newly_added_workshops(): void
     {
         $anchor = $this->createTicketedWorkshop(['price' => '15']);
@@ -83,7 +163,9 @@ class MultiWorkshopCheckoutTest extends TestCase
 
     public function test_ticket_checkout_can_subscribe_purchaser_after_free_checkout(): void
     {
+        config(['workshops.checkout_cross_sell' => false]);
         $workshop = $this->createTicketedWorkshop(['price' => '0']);
+        $this->createTicketedWorkshop(['title' => 'Other workshop']);
 
         $this->post(route('workshop.ticket.flow.begin', $workshop), [
             'quantity' => 1,
@@ -105,6 +187,11 @@ class MultiWorkshopCheckoutTest extends TestCase
             ]],
             'subscribe_newsletter' => '1',
         ])->assertRedirect(route('workshop.ticket.flow.complete', $workshop));
+
+        $this->get(route('workshop.ticket.flow.complete', $workshop))->assertOk()
+            ->assertSee('Tickets confirmed')
+            ->assertDontSee('Keep exploring')
+            ->assertDontSee('Other workshop');
 
         $this->assertDatabaseHas('email_subscriptions', [
             'email' => 'parent@example.com',
@@ -405,7 +492,7 @@ class MultiWorkshopCheckoutTest extends TestCase
         $anchor = $workshops->first();
         $this->get(route('workshop.ticket.flow.start', $anchor))->assertOk()->assertDontSee('Book more workshops');
         $this->begin($anchor)->assertRedirect(route('workshop.ticket.flow.cart', $anchor));
-        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()->assertSee('Add workshop')->assertSee('Online Coding')->assertDontSee('@js(', false);
+        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()->assertSee('Add Online Coding')->assertSee('Online Coding')->assertDontSee('@js(', false);
         foreach ($workshops->skip(1) as $other) {
             $this->cartAction($anchor, 'add', $other)->assertSessionHasNoErrors();
         }
@@ -580,7 +667,7 @@ class MultiWorkshopCheckoutTest extends TestCase
         $bookings = app(WorkshopCheckoutCart::class)->bookings();
         $this->assertCount(1, $bookings);
         $this->assertSame(4, $bookings[0]['count']);
-        $this->get($bookings[0]['url'])->assertOk()->assertSee('More workshops');
+        $this->get($bookings[0]['url'])->assertOk()->assertSee('Add another workshop?')->assertSee('(Optional)');
         $this->assertSame($ids, Ticket::orderBy('id')->pluck('id')->all());
         $this->travel(11)->minutes();
         $this->assertSame([], app(WorkshopCheckoutCart::class)->bookings());

@@ -20,6 +20,7 @@
             @foreach($workshops as $recommendedWorkshop)
                 <x-panel-workshop
                     :workshop="$recommendedWorkshop"
+                    :show-workshop-link-label="$placement === 'workshop'"
                     :href="route('workshop.recommendation.click', ['source' => $sourceWorkshop, 'workshop' => $recommendedWorkshop, 'placement' => $placement])"
                 />
             @endforeach

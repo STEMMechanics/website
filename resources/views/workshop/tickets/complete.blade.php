@@ -158,11 +158,5 @@
             </div>
             @include('workshop.tickets.partials.pattern-sidebar')
         </div>
-        @include('workshop.partials.recommendations', [
-            'workshops' => $recommendedWorkshops,
-            'sourceWorkshop' => $workshop,
-            'placement' => 'checkout_complete',
-            'title' => 'Keep exploring',
-        ])
     </x-container>
 </x-layout>

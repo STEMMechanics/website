@@ -1,4 +1,4 @@
-@props(['workshop', 'href' => null])
+@props(['workshop', 'href' => null, 'showWorkshopLinkLabel' => false])
 
 @php
     $statusClass = $workshop->publicStatus();
@@ -100,6 +100,9 @@
                     </div>
                 @endif
             </div>
+            @if($showWorkshopLinkLabel)
+                <span class="mt-2 text-sm font-medium text-primary-color underline">View workshop</span>
+            @endif
         </div>
     </div>
 </a>

@@ -23,7 +23,6 @@ use App\Services\DocumentNumberService;
 use App\Services\SquareApiService;
 use App\Services\StoreCouponService;
 use App\Services\WorkshopCheckoutSelection;
-use App\Services\WorkshopRecommendationService;
 use App\Services\WorkshopRegistrationGroupService;
 use App\Services\WorkshopTicketOrderEmailService;
 use App\Services\WorkshopTicketService;
@@ -247,7 +246,7 @@ class WorkshopTicketFlowController extends Controller
 
         if (! empty($workshop->optional_product_ids)) { return redirect()->route('workshop.ticket.flow.equipment', $workshop); }
 
-        if ($this->availableCombinedWorkshopCandidates($workshop, $ticketService)->isNotEmpty()) {
+        if (count($selectedIds) > 1 || $this->availableCombinedWorkshopCandidates($workshop, $ticketService)->isNotEmpty()) {
             return redirect()->route('workshop.ticket.flow.cart', $workshop);
         }
 
@@ -273,19 +272,30 @@ class WorkshopTicketFlowController extends Controller
         }
         $tickets = Ticket::with('workshop')->whereIn('id', $session['hold_ids'])->get();
 
-        $additionalWorkshops = $this->availableCombinedWorkshopCandidates($workshop, $ticketService);
+        $selectedExtras = $this->checkoutWorkshops($workshop)->where('id', '!=', $workshop->id);
+        $additionalWorkshops = $this->availableCombinedWorkshopCandidates($workshop, $ticketService)
+            ->concat($selectedExtras)
+            ->unique('id')
+            ->sortBy('starts_at')
+            ->values();
 
         if ($additionalWorkshops->isEmpty()) {
-            return redirect()->route('workshop.ticket.flow.payment', $workshop);
+            return redirect()->route(($session['review_required'] ?? false) && ! ($session['reviewed'] ?? false)
+                ? 'workshop.ticket.flow.review'
+                : 'workshop.ticket.flow.payment', $workshop);
         }
+
+        $ticketPricing = $this->calculateTicketCheckoutPricing($workshop, $tickets);
+        $availability = $additionalWorkshops->mapWithKeys(fn (Workshop $item) => [$item->id => $ticketService->availableTickets($item)]);
 
         return view('workshop.tickets.cart', [
             'workshop' => $workshop,
             'session' => $session,
-            'checkoutWorkshops' => $this->checkoutWorkshops($workshop),
-            'ticketPricing' => $this->calculateTicketCheckoutPricing($workshop, $tickets),
             'additionalWorkshops' => $additionalWorkshops,
-            'availability' => $additionalWorkshops->mapWithKeys(fn (Workshop $item) => [$item->id => $ticketService->availableTickets($item)]),
+            'availability' => $availability,
+            'cartSummary' => $this->cartTicketSummary($ticketPricing),
+            'showWorkshopOffers' => app(WorkshopCheckoutSelection::class)->offersEnabled(),
+            'offers' => $this->cartWorkshopOffers($additionalWorkshops, $availability, $session, $ticketService),
         ]);
     }
 
@@ -391,7 +401,18 @@ class WorkshopTicketFlowController extends Controller
         $this->putFlowSession($workshop, $session);
         app(\App\Services\WorkshopEquipmentService::class)->removeUnavailable($workshop);
         if ($request->expectsJson()) {
-            return response()->json(['availability' => app(WorkshopCheckoutSelection::class)->candidates($workshop)->mapWithKeys(fn (Workshop $item) => [$item->id => $ticketService->availableTickets($item)]), 'selected' => $session['workshop_ids'], 'expires_at' => $session['expires_at'], 'bookings' => app(\App\Services\WorkshopCheckoutCart::class)->bookings()]);
+            $candidates = app(WorkshopCheckoutSelection::class)->candidates($workshop);
+            $availability = $candidates->mapWithKeys(fn (Workshop $item) => [$item->id => $ticketService->availableTickets($item)]);
+            $tickets = Ticket::with('workshop')->whereIn('id', $session['hold_ids'])->get();
+
+            return response()->json([
+                'availability' => $availability,
+                'selected' => $session['workshop_ids'],
+                'expires_at' => $session['expires_at'],
+                'bookings' => app(\App\Services\WorkshopCheckoutCart::class)->bookings(),
+                'cart_summary' => $this->cartTicketSummary($this->calculateTicketCheckoutPricing($workshop, $tickets)),
+                'offers' => $this->cartWorkshopOffers($candidates, $availability, $session, $ticketService),
+            ]);
         }
 
         return redirect()->route('workshop.ticket.flow.cart', $workshop);
@@ -1145,6 +1166,51 @@ class WorkshopTicketFlowController extends Controller
         ]);
     }
 
+    /**
+     * @param  array<string, mixed>  $pricing
+     * @return array{subtotal: string, workshops: array<string, array{count: int, price: string}>}
+     */
+    private function cartTicketSummary(array $pricing): array
+    {
+        $workshops = collect($pricing['items'])
+            ->groupBy('workshop_id')
+            ->map(function (Collection $items): array {
+                $amount = (float) $items->sum('amount');
+
+                return ['count' => (int) $items->sum('count'), 'price' => $amount > 0 ? money($amount) : 'Free'];
+            });
+
+        $subtotal = (float) $pricing['subtotal_amount'];
+
+        return ['subtotal' => $subtotal > 0 ? money($subtotal) : 'Free', 'workshops' => $workshops->all()];
+    }
+
+    /**
+     * @param  Collection<int, Workshop>  $candidates
+     * @param  Collection<string, int|null>  $availability
+     * @param  array<string, mixed>  $session
+     * @return array<string, array{count: int, price: string}>
+     */
+    private function cartWorkshopOffers(Collection $candidates, Collection $availability, array $session, WorkshopTicketService $ticketService): array
+    {
+        $participantCount = count($session['review_draft'] ?? $session['participants'] ?? []) ?: (int) $session['participant_count'];
+
+        $offers = [];
+        foreach ($candidates as $candidate) {
+            if (in_array($candidate->id, $session['workshop_ids'], true)) {
+                continue;
+            }
+            $count = max(0, min($participantCount, $availability->get($candidate->id) ?? $participantCount));
+            $earlyBird = $candidate->earlyBirdPriceAmount();
+            $earlyCount = $earlyBird === null ? 0 : count(array_filter($this->allocateEarlyBirdFlags($candidate, $ticketService, $count)));
+            $price = $earlyCount * ($earlyBird ?? 0) + ($count - $earlyCount) * $candidate->baseTicketPriceAmount();
+
+            $offers[$candidate->id] = ['count' => $count, 'price' => $price > 0 ? '+'.money($price) : 'Free'];
+        }
+
+        return $offers;
+    }
+
     private function availableCombinedWorkshopCandidates(Workshop $anchor, WorkshopTicketService $ticketService): Collection
     {
         return app(WorkshopCheckoutSelection::class)->candidates($anchor)
@@ -1796,7 +1862,7 @@ class WorkshopTicketFlowController extends Controller
         return redirect()->route('workshop.ticket.flow.complete', $workshop);
     }
 
-    public function complete(Workshop $workshop, WorkshopRecommendationService $recommendations): View|RedirectResponse
+    public function complete(Workshop $workshop): View|RedirectResponse
     {
         $this->ensureWorkshopPubliclyVisible($workshop);
 
@@ -1840,7 +1906,6 @@ class WorkshopTicketFlowController extends Controller
             'sentToEmail' => $sentToEmail,
             'accessToken' => $accessToken,
             'ticketPricing' => $ticketPricing,
-            'recommendedWorkshops' => $recommendations->forWorkshop($workshop)->reject(fn (Workshop $item) => in_array($item->id, $this->checkoutWorkshopIds($workshop), true)),
         ]);
     }
 

@@ -1387,7 +1387,7 @@ class WorkshopController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Request $request, Workshop $workshop, WorkshopTicketService $ticketService, WorkshopRecommendationService $recommendations)
+    public function show(Request $request, Workshop $workshop, WorkshopTicketService $ticketService)
     {
         $requestedSlug = trim((string) $request->segment(2));
         if ($requestedSlug !== '' && $requestedSlug !== (string) $workshop->slug) {
@@ -1415,7 +1415,6 @@ class WorkshopController extends Controller
             || (bool) (auth()->user()?->isAdmin() ?? false)
             || ($requiresPrivateAccessCode && (bool) session($privateAccessKey, false));
         $privateLockedNoCode = $workshop->isPrivate() && ! $requiresPrivateAccessCode;
-        $recommendedWorkshops = $recommendations->forWorkshop($workshop);
 
         return view('workshop.show', [
             'workshop' => $workshop,
@@ -1429,7 +1428,6 @@ class WorkshopController extends Controller
             'requiresPrivateAccessCode' => $requiresPrivateAccessCode,
             'hasPrivateAccess' => $hasPrivateAccess,
             'privateLockedNoCode' => $privateLockedNoCode,
-            'recommendedWorkshops' => $recommendedWorkshops,
         ]);
     }
 

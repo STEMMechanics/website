@@ -4,7 +4,7 @@
         <div class="relative bg-white border border-gray-200 rounded-lg shadow-sm p-5 pt-20 md:pt-5 flex gap-6">
             @include('workshop.tickets.partials.hold-countdown', ['holdExpiresAt' => $session['expires_at']])
             <div class="flex-1 min-w-0">
-                <div class="mb-4 flex items-center gap-3"><x-ui.row-action label="Back" icon="fa-arrow-left" :href="route('workshop.ticket.flow.cart', $workshop)" /><h2 class="text-2xl font-bold">Review booking</h2></div>
+                <div class="mb-4 flex items-center gap-3"><x-ui.row-action label="Back" icon="fa-arrow-left" :href="route(count($session['workshop_ids'] ?? []) > 1 || app(\App\Services\WorkshopCheckoutSelection::class)->offersEnabled() ? 'workshop.ticket.flow.cart' : 'workshop.ticket.flow.start', $workshop)" /><h2 class="text-2xl font-bold">Review booking</h2></div>
                 @foreach($errors->all() as $error)<p class="mb-3 text-sm text-red-600" role="alert">{{ $error }}</p>@endforeach
                 <form x-on:submit="submitReview($event)" method="POST" action="{{ route('workshop.ticket.flow.review.save', $workshop) }}" x-data="$SM.workshopBookingReview({{ \Illuminate\Support\Js::encode(['reviewVersion' => $session['review_version'], 'draftUrl' => route('workshop.ticket.flow.review.draft', $workshop), 'csrf' => csrf_token(), 'bookingId' => $workshop->id, 'participants' => old('participants', $participants), 'prices' => $pricing, 'surname' => $session['purchaser']['surname']]) }})">
                     @csrf
