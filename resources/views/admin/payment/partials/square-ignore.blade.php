@@ -1,43 +1,76 @@
-<section class="mb-4 rounded-lg border border-gray-200 bg-white p-4 text-sm">
-    @if($squareIgnoreRecord)
-        <p class="font-semibold text-amber-800">Ignored</p>
-        @error('square_ignore')
-            <p role="alert" class="mt-2 text-red-700">{{ $message }}</p>
-        @enderror
-        @if($squareIgnoreRecord->reason)
-            <p class="mt-1 text-gray-700">{{ $squareIgnoreRecord->reason }}</p>
+@php
+    $squareIgnoreFromList = $squareIgnoreFromList ?? false;
+    $squareIgnorePaymentId = $squareIgnoreFromList
+        ? (int) old('square_ignore_payment_id', 0)
+        : $customerPayment->id;
+    $squareIgnoreAction = $squareIgnoreFromList
+        ? ($squareIgnoreListActions[$squareIgnorePaymentId] ?? null)
+        : route('admin.payment.square.ignore', $customerPayment);
+    $reopenSquareIgnore = $squareIgnoreAction && $errors->hasAny(['reason_code', 'reason_other', 'square_ignore']);
+@endphp
+<x-ui.list-dialog id="square-ignore-dialog" title="Ignore Square Payment" :centered="true" size="small">
+    <form method="POST" @if($squareIgnoreAction) action="{{ $squareIgnoreAction }}" @endif class="space-y-4 p-4 text-sm">
+        @csrf
+        <input type="hidden" name="square_ignore_payment_id" value="{{ $squareIgnorePaymentId }}">
+        @if($squareIgnoreFromList)
+            <input type="hidden" name="square_ignore_from_list" value="1">
         @endif
-        <p class="mt-1 text-gray-600">Kept in payment history, but excluded from Square sync, review alerts, and financial totals. Undo ignore before changing it.</p>
-        <form method="POST" action="{{ route('admin.payment.square.unignore', $customerPayment) }}" class="mt-3">
-            @csrf
-            @method('DELETE')
-            <x-ui.button type="submit" color="outline">Undo ignore</x-ui.button>
-        </form>
-    @else
-        <details @if($errors->hasAny(['reason_code', 'reason_other', 'square_ignore'])) open @endif>
-            <summary class="cursor-pointer font-semibold text-primary-color">Ignore Square Payment</summary>
-            <p class="mt-2 text-gray-600">This removes the payment from Square review, alerts, and financial totals without deleting or refunding it.</p>
-            @error('square_ignore')
-                <p role="alert" class="mt-2 text-red-700">{{ $message }}</p>
-            @enderror
-            <form method="POST" action="{{ route('admin.payment.square.ignore', $customerPayment) }}" class="mt-3 max-w-lg">
-                @csrf
-                <x-ui.select label="Reason" name="reason_code" required>
-                    <option value="">Select reason</option>
-                    @foreach(\App\Services\SquarePaymentIgnore::REASONS as $reasonKey => $reasonLabel)
-                        <option value="{{ $reasonKey }}" @selected(old('reason_code') === $reasonKey)>{{ $reasonLabel }}</option>
-                    @endforeach
-                </x-ui.select>
-                @error('reason_code')
-                    <p role="alert" class="text-red-700">{{ $message }}</p>
-                @enderror
-                <label for="square-ignore-reason-other" class="mt-3 block">Details (required if you select Other)</label>
-                <x-ui.textarea-control id="square-ignore-reason-other" name="reason_other" rows="2" maxlength="1000">{{ old('reason_other') }}</x-ui.textarea-control>
-                @error('reason_other')
-                    <p role="alert" class="text-red-700">{{ $message }}</p>
-                @enderror
-                <x-ui.button type="submit" color="outline" class="mt-3">Confirm ignore</x-ui.button>
-            </form>
-        </details>
+
+        <p data-square-ignore-label class="font-semibold text-gray-900">
+            @if($squareIgnorePaymentId > 0) Payment #{{ $squareIgnorePaymentId }} @endif
+        </p>
+        <p class="text-gray-600">This removes the payment from Square review, alerts and financial totals without deleting or refunding it.</p>
+
+        <x-ui.select label="Reason" name="reason_code" required>
+            <option value="">Select reason</option>
+            @foreach(\App\Services\SquarePaymentIgnore::REASONS as $reasonKey => $reasonLabel)
+                <option value="{{ $reasonKey }}" @selected($reopenSquareIgnore && old('reason_code') === $reasonKey)>{{ $reasonLabel }}</option>
+            @endforeach
+        </x-ui.select>
+        <label for="square-ignore-reason-other" class="block">Details (required if you select Other)</label>
+        <x-ui.textarea-control id="square-ignore-reason-other" name="reason_other" rows="2" maxlength="1000">{{ $reopenSquareIgnore ? old('reason_other') : '' }}</x-ui.textarea-control>
+        @if($reopenSquareIgnore)
+            <div data-square-ignore-errors role="alert" class="text-red-700">
+                @foreach(['reason_code', 'reason_other', 'square_ignore'] as $field)
+                    @error($field)
+                        <p>{{ $message }}</p>
+                    @enderror
+                @endforeach
+            </div>
+        @endif
+        <div class="flex flex-wrap justify-end gap-2">
+            <x-ui.button type="button" color="outline" data-close-dialog>Cancel</x-ui.button>
+            <x-ui.button type="submit">Confirm ignore</x-ui.button>
+        </div>
+    </form>
+</x-ui.list-dialog>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
+(() => {
+    const dialog = document.getElementById('square-ignore-dialog');
+    const form = dialog.querySelector('form');
+    const idField = form.elements.namedItem('square_ignore_payment_id');
+
+    // Capture before the site's dialog handler opens the modal and closes the row menu.
+    document.addEventListener('click', event => {
+        const trigger = event.target.closest?.('[data-square-ignore-action]');
+        if (!trigger) return;
+
+        if (idField.value !== trigger.dataset.squareIgnoreId) {
+            form.elements.namedItem('reason_code').value = '';
+            form.elements.namedItem('reason_other').value = '';
+            form.querySelector('[data-square-ignore-errors]')?.remove();
+        }
+        idField.value = trigger.dataset.squareIgnoreId;
+        form.action = trigger.dataset.squareIgnoreAction;
+        form.querySelector('[data-square-ignore-label]').textContent = 'Payment #' + idField.value;
+    }, true);
+
+    form.addEventListener('submit', event => {
+        if (!form.getAttribute('action')) event.preventDefault();
+    });
+
+    @if($reopenSquareIgnore)
+        dialog.showModal();
     @endif
-</section>
+})();
+</script>
