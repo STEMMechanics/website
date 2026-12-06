@@ -101,7 +101,7 @@ class BasController extends Controller
             ->whereNotNull('paid_on')
             ->whereBetween('paid_on', [$start->toDateString(), $end->toDateString()]);
 
-        $paymentsQuery = Payment::query()
+        $paymentsQuery = Payment::query()->withoutIgnoredSquarePayments()
             ->whereIn('kind', [Payment::KIND_PAYMENT, Payment::KIND_REFUND])
             ->whereNotNull('received_on')
             ->whereBetween('received_on', [$start->copy()->startOfDay()->toDateTimeString(), $end->copy()->endOfDay()->toDateTimeString()]);

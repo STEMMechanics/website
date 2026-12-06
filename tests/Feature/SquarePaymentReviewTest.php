@@ -8,9 +8,12 @@ use App\Mail\WeeklyWorkplan;
 use App\Models\InvoicePaymentAllocation;
 use App\Models\Payment;
 use App\Models\SquareIgnoredPayment;
+use App\Models\SquareWebhookEvent;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\AccountCreditService;
 use App\Services\SquarePaymentReview;
+use App\Services\SquareWebhookSyncService;
 use App\Services\WeeklyWorkplanService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -101,6 +104,145 @@ class SquarePaymentReviewTest extends TestCase
                 && str_contains($job->mailable->render(), route('admin.payment.edit', $payment));
         });
         $this->assertNotNull($payment->fresh()->square_review_alert_queued_at);
+    }
+
+    public function test_ignoring_from_payment_details_preserves_history_and_excludes_review_until_undo(): void
+    {
+        $this->actingAs($this->admin());
+        Queue::fake();
+        $payment = $this->squarePayment(['square_review_alert_queued_at' => now()]);
+        $original = $payment->fresh()->getRawOriginal();
+        $editUrl = route('admin.payment.edit', $payment);
+        $ignoreUrl = route('admin.payment.square.ignore', $payment);
+        $review = app(SquarePaymentReview::class);
+
+        $this->get($editUrl)->assertOk()->assertSee('Ignore Square Payment');
+        $this->from($editUrl)->post($ignoreUrl, ['reason_code' => 'other'])
+            ->assertRedirect($editUrl)->assertSessionHasErrors('reason_other');
+        $this->post($ignoreUrl, ['reason_code' => 'wrong_business'])->assertRedirect($editUrl);
+        $this->get($editUrl)->assertOk()->assertSee('Ignored')->assertSee('Undo ignore')
+            ->assertSee('Transaction belongs to another business')->assertDontSee('Ignore Square Payment');
+        $this->get(route('admin.payment.index'))->assertOk()
+            ->assertViewHas('customerPayments', fn ($payments): bool => $payments->getCollection()->contains($payment));
+        $this->get($review->url())->assertOk()
+            ->assertViewHas('customerPayments', fn ($payments): bool => $payments->total() === 0);
+        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('Review Square payments');
+        $this->assertStringNotContainsString('Square payments to review', (new WeeklyWorkplan(app(WeeklyWorkplanService::class)->build()))->render());
+
+        $this->delete($ignoreUrl)->assertRedirect($editUrl);
+        $this->get($editUrl)->assertOk()->assertSee('Ignore Square Payment')->assertDontSee('Undo ignore');
+        $this->assertSame([$payment->id], $review->query()->get()->modelKeys());
+        $this->assertSame($original, $payment->fresh()->getRawOriginal());
+        $this->artisan('payments:send-square-review-alerts')->assertSuccessful();
+        Queue::assertNotPushed(SendEmail::class);
+    }
+
+    public function test_square_events_share_the_same_ignore_and_undo_without_deleting_or_replaying_retained_payments(): void
+    {
+        $this->actingAs($this->admin());
+        $payment = $this->squarePayment();
+        $event = SquareWebhookEvent::factory()->create([
+            'event_type' => 'payment.updated',
+            'payment_id' => $payment->id,
+            'payload' => ['type' => 'payment.updated', 'data' => ['object' => ['payment' => [
+                'id' => $payment->square_payment_id,
+                'amount_money' => ['amount' => 5000, 'currency' => 'AUD'],
+            ]]]],
+        ]);
+        $eventUrl = route('admin.server.square-events.show', $event);
+        $editUrl = route('admin.payment.edit', $payment);
+        $sync = app(SquareWebhookSyncService::class);
+
+        $this->from($eventUrl)->post(route('admin.server.square-events.ignore', $event), [
+            'reason_code' => 'other', 'reason_other' => 'Settled outside the business',
+        ])->assertRedirect($eventUrl);
+        $this->get($eventUrl)->assertOk()->assertSee('Ignored for sync')->assertSee($editUrl);
+        $this->get($editUrl)->assertOk()->assertSee('Other: Settled outside the business');
+
+        $this->assertTrue($sync->syncPayload($event->payload, $event)['ignored']);
+        $this->assertEquals($payment->id, $event->fresh()->payment_id);
+        $this->assertEquals(42, $payment->fresh()->total_amount);
+        $this->artisan('payments:send-square-review-alerts')->assertSuccessful();
+        $this->assertNull($payment->fresh()->square_review_alert_queued_at);
+
+        $this->from($eventUrl)->delete(route('admin.server.square-events.unignore', $event))
+            ->assertRedirect($eventUrl);
+        $this->assertEquals(42, $payment->fresh()->total_amount);
+        $this->assertSame(1, Payment::query()->where('square_integration_meta->square_payment_id', $payment->square_payment_id)->count());
+        $this->assertFalse($sync->syncPayload($event->payload, $event)['ignored']);
+    }
+
+    public function test_ignored_square_payment_is_not_income_or_available_credit_and_cannot_be_changed(): void
+    {
+        $this->actingAs($this->admin());
+        $customer = User::factory()->create();
+        $payment = $this->squarePayment([
+            'user_id' => $customer->id,
+            'received_on' => now()->subWeek()->startOfWeek()->addDay(),
+        ]);
+        $editUrl = route('admin.payment.edit', $payment);
+        $ignoreUrl = route('admin.payment.square.ignore', $payment);
+        $credit = app(AccountCreditService::class);
+        $workplan = app(WeeklyWorkplanService::class);
+
+        $this->assertSame(42.0, $credit->availableCreditForUser($customer));
+        $this->assertSame(42.0, $workplan->build()['stats']['income']);
+        $this->post($ignoreUrl, ['reason_code' => 'wrong_business'])->assertRedirect($editUrl);
+
+        $this->get(route('admin.payment.index', ['unallocated_only' => 1]))->assertOk()
+            ->assertViewHas('customerPayments', fn ($payments): bool => $payments->total() === 0);
+        $this->assertSame(0.0, $credit->availableCreditForUser($customer));
+        $this->assertSame(0.0, $workplan->build()['stats']['income']);
+        $this->from($editUrl)->put(route('admin.payment.update', $payment), ['user_id' => $customer->id])
+            ->assertSessionHasErrors('square_ignore');
+        $this->from($editUrl)->post(route('admin.payment.square.refund', $payment))
+            ->assertSessionHasErrors('square_ignore');
+
+        $this->delete($ignoreUrl)->assertRedirect($editUrl);
+        $this->assertSame(42.0, $credit->availableCreditForUser($customer));
+        $this->assertSame(42.0, $workplan->build()['stats']['income']);
+    }
+
+    public function test_square_event_undo_still_recovers_legacy_payments_without_a_retained_row(): void
+    {
+        $this->actingAs($this->admin());
+        $squarePaymentId = fake()->uuid();
+        SquareIgnoredPayment::query()->create(['square_payment_id' => $squarePaymentId]);
+        $event = SquareWebhookEvent::factory()->create([
+            'payment_id' => null,
+            'event_type' => 'payment.created',
+            'payload' => ['type' => 'payment.created', 'data' => ['object' => ['payment' => [
+                'id' => $squarePaymentId, 'status' => 'COMPLETED',
+                'application_details' => ['square_product' => 'SQUARE_POS'],
+                'amount_money' => ['amount' => 4200, 'currency' => 'AUD'],
+            ]]]],
+        ]);
+        $eventUrl = route('admin.server.square-events.show', $event);
+
+        $this->from($eventUrl)->delete(route('admin.server.square-events.unignore', $event))
+            ->assertRedirect($eventUrl);
+
+        $restored = $event->fresh()->customerPayment;
+        $this->assertInstanceOf(Payment::class, $restored);
+        $this->assertSame($squarePaymentId, $restored->square_payment_id);
+        $this->assertSame([$restored->id], app(SquarePaymentReview::class)->query()->get()->modelKeys());
+    }
+
+    public function test_payment_page_cannot_ignore_non_square_or_allocated_payments(): void
+    {
+        $this->actingAs($this->admin());
+        $nonSquare = Payment::factory()->create();
+        $allocated = $this->squarePayment();
+        InvoicePaymentAllocation::factory()->create(['payment_id' => $allocated->id, 'allocated_amount' => 1]);
+
+        foreach ([$nonSquare, $allocated] as $payment) {
+            $this->get(route('admin.payment.edit', $payment))->assertOk()->assertDontSee('Ignore Square Payment');
+        }
+
+        $reason = ['reason_code' => 'wrong_business'];
+        $this->post(route('admin.payment.square.ignore', $nonSquare), $reason)->assertNotFound();
+        $this->post(route('admin.payment.square.ignore', $allocated), $reason)->assertSessionHasErrors('square_ignore');
+        $this->assertDatabaseCount('square_ignored_payments', 0);
     }
 
     private function squarePayment(array $attributes = []): Payment

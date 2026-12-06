@@ -258,6 +258,14 @@ class Payment extends Model
             ->whereNull('cleared_at');
     }
 
+    // Ignore rules retain the payment for audit without treating it as business funds.
+    public function scopeWithoutIgnoredSquarePayments(Builder $query): Builder
+    {
+        return $query->whereNotExists(fn ($ignored) => $ignored->selectRaw('1')
+            ->from('square_ignored_payments')
+            ->whereColumn('square_ignored_payments.square_payment_id', $this->qualifyColumn('square_integration_meta').'->square_payment_id'));
+    }
+
     public function isAutoImportedSquarePos(): bool
     {
         if ($this->isRefund()) {
