@@ -525,7 +525,7 @@ class FinancePlanner
     public function gstMonths(string $from, string $to): array
     {
         $months = [];
-        Payment::query()->with(['allocations.invoice', 'refundOf.allocations.invoice'])
+        Payment::query()->withoutIgnoredSquarePayments()->with(['allocations.invoice', 'refundOf.allocations.invoice'])
             ->whereBetween('received_on', [$from.' 00:00:00', $to.' 23:59:59'])
             ->whereIn('kind', Payment::KINDS)->chunkById(500, function ($payments) use (&$months) {
                 foreach ($payments as $payment) {
@@ -561,7 +561,7 @@ class FinancePlanner
         $allocatedNet = 0;
         $from = $settings->opening_date ?? self::HISTORY_START;
         $today = now()->toDateString();
-        foreach (Payment::query()->with(['allocations.invoice', 'refundOf.allocations.invoice'])->whereBetween('received_on', [$from.' 00:00:00', now()])->whereIn('kind', Payment::KINDS)->get() as $payment) {
+        foreach (Payment::query()->withoutIgnoredSquarePayments()->with(['allocations.invoice', 'refundOf.allocations.invoice'])->whereBetween('received_on', [$from.' 00:00:00', now()])->whereIn('kind', Payment::KINDS)->get() as $payment) {
             if (! $this->received($payment)) {
                 continue;
             }

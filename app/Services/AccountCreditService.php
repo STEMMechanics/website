@@ -71,7 +71,7 @@ class AccountCreditService
 
     private function creditPaymentsForUser(User $user): Builder
     {
-        return Payment::query()
+        return Payment::query()->withoutIgnoredSquarePayments()
             ->where('user_id', $user->id)
             ->whereNull('refund_of_payment_id')
             ->where('kind', Payment::KIND_PAYMENT)

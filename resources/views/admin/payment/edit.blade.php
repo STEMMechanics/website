@@ -9,7 +9,8 @@
     $isRefundRecord = isset($customerPayment) && $customerPayment->refund_of_payment_id !== null;
     $isCreditGrant = isset($customerPayment) && (string) ($customerPayment->payment_method ?? '') === \App\Models\Payment::PAYMENT_METHOD_CREDIT;
     $isCoreLocked = $isExisting;
-    $canEditLinkage = ! $isRefundRecord;
+    $isIgnoredSquarePayment = (bool) ($squareIgnoreRecord ?? null);
+    $canEditLinkage = ! $isRefundRecord && ! $isIgnoredSquarePayment;
     $canEditAllocations = $canEditLinkage;
     $existingLockedAllocations = isset($customerPayment)
         ? (!$canEditAllocations
@@ -100,6 +101,9 @@
     <x-mast backRoute="admin.payment.index" backTitle="Payments">{{ isset($customerPayment) ? 'Edit' : 'Record' }} Payment</x-mast>
 
     <x-container class="mt-4">
+        @if(($canIgnoreSquarePayment ?? false) || ($squareIgnoreRecord ?? null))
+            @include('admin.payment.partials.square-ignore')
+        @endif
         <div
             x-data="smCspAdminPaymentEdit1"
             x-on:admin-linked-user-changed.window="selectedCustomerId = $SM.get($event.detail, 'userId') || ''"
@@ -391,7 +395,7 @@
                 </template>
             </div>
 
-            <x-ui.input type="textarea" label="Notes (Private)" name="notes" :value="old('notes', $customerPayment->notes ?? '')" />
+            <x-ui.input type="textarea" label="Notes (Private)" name="notes" :disabled="$isIgnoredSquarePayment" :value="old('notes', $customerPayment->notes ?? '')" />
 
             @isset($customerPayment)
                 <h3 class="text-sm mb-1">Payment Split</h3>
@@ -549,7 +553,7 @@
 
         </form>
 
-        @if(isset($customerPayment) && ! $isRefundRecord)
+        @if(isset($customerPayment) && ! $isRefundRecord && ! $isIgnoredSquarePayment)
             <div class="mt-4">
                 @if($isSquareManaged)
                     @if($squareRemainingCents <= 0 || $displayRemainingRefundableAmount <= 0)
@@ -618,7 +622,7 @@
             </div>
         @endif
 
-        @if(! $isRefundRecord)
+        @if(! $isRefundRecord && ! $isIgnoredSquarePayment)
             <x-ui.editor-actions
                 :sticky-mobile="true"
                 x-data="smCspAdminPaymentEdit3"

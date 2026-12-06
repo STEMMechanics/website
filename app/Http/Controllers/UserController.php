@@ -177,7 +177,7 @@ class UserController extends Controller
     {
         $user->load('groups');
 
-        $payments = Payment::query()
+        $payments = Payment::query()->withoutIgnoredSquarePayments()
             ->where('user_id', $user->id)
             ->whereNull('refund_of_payment_id')
             ->where('kind', Payment::KIND_PAYMENT)
@@ -625,7 +625,7 @@ class UserController extends Controller
 
     private function accountCreditForUser(User $user): float
     {
-        $creditPayments = Payment::query()
+        $creditPayments = Payment::query()->withoutIgnoredSquarePayments()
             ->where('user_id', $user->id)
             ->whereNull('refund_of_payment_id')
             ->where('kind', Payment::KIND_PAYMENT)
@@ -644,7 +644,7 @@ class UserController extends Controller
 
     private function cardRefundableCreditForUser(User $user): float
     {
-        $creditPayments = Payment::query()
+        $creditPayments = Payment::query()->withoutIgnoredSquarePayments()
             ->where('user_id', $user->id)
             ->whereNull('refund_of_payment_id')
             ->where('kind', Payment::KIND_PAYMENT)
@@ -659,7 +659,7 @@ class UserController extends Controller
 
     private function refundPaymentForUser(User $user): ?Payment
     {
-        return Payment::query()
+        return Payment::query()->withoutIgnoredSquarePayments()
             ->where('user_id', $user->id)
             ->whereNull('refund_of_payment_id')
             ->where('kind', Payment::KIND_PAYMENT)
