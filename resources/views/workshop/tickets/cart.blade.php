@@ -17,7 +17,9 @@
                     <x-ui.row-action label="Back" icon="fa-arrow-left" :href="route('workshop.ticket.flow.start', $workshop)" />
                     <h2 class="text-2xl font-bold">Your booking</h2>
                 </div>
-                @php($original = $cartSummary['workshops'][$workshop->id] ?? null)
+                @php
+                    $original = $cartSummary['workshops'][$workshop->id] ?? null;
+                @endphp
                 <section class="mb-7 rounded-xl border border-sky-200 bg-sky-50 p-4" aria-label="Original workshop">
                     <h3 class="font-semibold">{{ $workshop->title }}</h3>
                     <p class="font-medium">{{ $workshop->getTicketTimeRangeLabel() }}</p>
