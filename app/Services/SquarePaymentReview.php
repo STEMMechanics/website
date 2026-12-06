@@ -9,7 +9,10 @@ class SquarePaymentReview
 {
     public const FILTER = 'square_review_only';
 
-    /** @return Builder<Payment> */
+    /**
+     * @param  Builder<Payment>  $query
+     * @return Builder<Payment>
+     */
     public function apply(Builder $query): Builder
     {
         $gatewayRefund = $query->getQuery()->getGrammar()
