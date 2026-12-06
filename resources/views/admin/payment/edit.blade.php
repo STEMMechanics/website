@@ -101,8 +101,17 @@
     <x-mast backRoute="admin.payment.index" backTitle="Payments">{{ isset($customerPayment) ? 'Edit' : 'Record' }} Payment</x-mast>
 
     <x-container class="mt-4">
-        @if(($canIgnoreSquarePayment ?? false) || ($squareIgnoreRecord ?? null))
-            @include('admin.payment.partials.square-ignore')
+        @if($isIgnoredSquarePayment)
+            <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">
+                <p class="font-semibold text-amber-800">Ignored</p>
+                @if($squareIgnoreRecord->reason)
+                    <p class="mt-1 text-gray-700">{{ $squareIgnoreRecord->reason }}</p>
+                @endif
+                <p class="mt-1 text-gray-600">Kept in payment history, but excluded from Square sync, review alerts and financial totals.</p>
+                @error('square_ignore')
+                    <p role="alert" class="mt-2 text-red-700">{{ $message }}</p>
+                @enderror
+            </div>
         @endif
         <div
             x-data="smCspAdminPaymentEdit1"
@@ -630,6 +639,11 @@
                 x-on:payment-method-updated.window="selectedPaymentMethod = $event.detail.value"
                 x-on:bank-transfer-cleared-updated.window="bankTransferCleared = $event.detail.checked"
             >
+                @if($canIgnoreSquarePayment ?? false)
+                    <x-ui.button type="button" color="outline" class="mr-auto" data-open-dialog="square-ignore-dialog" aria-haspopup="dialog" aria-controls="square-ignore-dialog">
+                        Ignore Square Payment
+                    </x-ui.button>
+                @endif
                 <label
                     class="flex items-center gap-3"
                     x-bind:class="selectedPaymentMethod === bankTransferMethod && ! bankTransferCleared ? 'opacity-60' : ''"
@@ -649,6 +663,17 @@
                 <x-ui.button type="submit" form="payment-edit-form">Save</x-ui.button>
             </x-ui.editor-actions>
             @include('admin.payment.partials.replacement-dialog')
+        @elseif($isIgnoredSquarePayment)
+            <x-ui.editor-actions>
+                <form method="POST" action="{{ route('admin.payment.square.unignore', $customerPayment) }}" class="mr-auto">
+                    @csrf
+                    @method('DELETE')
+                    <x-ui.button type="submit" color="outline">Undo ignore</x-ui.button>
+                </form>
+            </x-ui.editor-actions>
+        @endif
+        @if(! $isIgnoredSquarePayment && ($canIgnoreSquarePayment ?? false))
+            @include('admin.payment.partials.square-ignore')
         @endif
         </div>
     </x-container>
