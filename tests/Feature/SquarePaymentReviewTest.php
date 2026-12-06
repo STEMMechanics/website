@@ -137,6 +137,34 @@ class SquarePaymentReviewTest extends TestCase
         Queue::assertNotPushed(SendEmail::class);
     }
 
+    public function test_payments_list_can_ignore_an_eligible_square_payment_and_return_to_the_same_filter(): void
+    {
+        $this->actingAs($this->admin());
+        $payment = $this->squarePayment();
+        $allocated = $this->squarePayment();
+        InvoicePaymentAllocation::factory()->create(['payment_id' => $allocated->id, 'allocated_amount' => 1]);
+        $ignored = $this->squarePayment();
+        SquareIgnoredPayment::query()->create(['square_payment_id' => $ignored->square_payment_id]);
+        $indexUrl = route('admin.payment.index');
+        $reviewUrl = app(SquarePaymentReview::class)->url();
+        $ignoreUrl = route('admin.payment.square.ignore', $payment);
+
+        $this->get($indexUrl)->assertOk()
+            ->assertViewHas('squareIgnoreListActions', [$payment->id => $ignoreUrl])
+            ->assertSee('data-square-ignore-id="'.$payment->id.'"', false)
+            ->assertSee('id="square-ignore-dialog"', false);
+
+        $form = ['square_ignore_from_list' => 1, 'square_ignore_payment_id' => $payment->id];
+        $this->from($reviewUrl)->post($ignoreUrl, $form + ['reason_code' => 'other'])
+            ->assertRedirect($reviewUrl)->assertSessionHasErrors('reason_other');
+        $this->get($reviewUrl)->assertOk()->assertSee('dialog.showModal();', false);
+
+        $this->from($reviewUrl)->post($ignoreUrl, $form + ['reason_code' => 'wrong_business'])
+            ->assertRedirect($reviewUrl);
+        $this->get($reviewUrl)->assertOk()->assertViewHas('squareIgnoreListActions', []);
+        $this->assertDatabaseHas('payments', ['id' => $payment->id]);
+    }
+
     public function test_square_events_share_the_same_ignore_and_undo_without_deleting_or_replaying_retained_payments(): void
     {
         $this->actingAs($this->admin());

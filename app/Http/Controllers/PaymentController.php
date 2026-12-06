@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\SendEmail;
 use App\Mail\PaymentReceiptPdf;
 use App\Models\InvoicePaymentAllocation;
+use App\Models\SquareIgnoredPayment;
 use App\Models\SquareRefundOperation;
 use App\Models\SquareWebhookEvent;
 use App\Models\Payment;
@@ -173,8 +174,24 @@ class PaymentController extends Controller
             })
             ->all();
 
+        $squareIgnoreCandidates = $payments->getCollection()
+            ->filter(fn (Payment $payment): bool => $payment->isAutoImportedSquarePos()
+                && $payment->allocations->isEmpty()
+                && $payment->refunds->isEmpty());
+        $ignoredSquareIds = SquareIgnoredPayment::query()
+            ->whereIn('square_payment_id', $squareIgnoreCandidates->pluck('square_payment_id')->all())
+            ->pluck('square_payment_id')
+            ->flip();
+        $squareIgnoreListActions = $squareIgnoreCandidates
+            ->reject(fn (Payment $payment): bool => $ignoredSquareIds->has((string) $payment->square_payment_id))
+            ->mapWithKeys(fn (Payment $payment): array => [
+                $payment->id => route('admin.payment.square.ignore', $payment),
+            ])
+            ->all();
+
         return view('admin.payment.index', [
             'customerPayments' => $payments,
+            'squareIgnoreListActions' => $squareIgnoreListActions,
             'paymentReplacementDialogDataById' => $paymentReplacementDialogDataById,
         ]);
     }
@@ -627,7 +644,7 @@ class PaymentController extends Controller
         $validated = $request->validate($ignore->validationRules());
         $ignore->ignore((string) $payment->square_payment_id, $validated, Auth::id(), $payment);
 
-        return redirect()->route('admin.payment.edit', $payment)
+        return ($request->boolean('square_ignore_from_list') ? back() : redirect()->route('admin.payment.edit', $payment))
             ->with('message', 'Square payment ignored.')
             ->with('message-title', 'Ignore rule saved')
             ->with('message-type', 'success');

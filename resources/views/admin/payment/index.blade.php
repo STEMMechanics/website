@@ -39,15 +39,13 @@
                             <div class="min-w-0">
                                 <a href="{{ route('admin.payment.edit', $customerPayment) }}" class="font-semibold text-gray-900 hover:text-primary-color whitespace-nowrap">#{{ $customerPayment->id }}</a>
                                 <div class="mt-1 text-xs text-gray-600">{{ $customerPayment->received_on?->format('M j, Y g:i a') ?? '-' }}</div>
-                                <div class="text-xs text-gray-600">
-                                    @if($customerPayment->user)
+                                @if($customerPayment->user)
+                                    <div class="text-xs text-gray-600">
                                         <a href="{{ route('admin.user.edit', $customerPayment->user) }}" class="hover:text-primary-color hover:underline">
                                             {{ $customerPayment->user->getName() }}
                                         </a>
-                                    @else
-                                        -
-                                    @endif
-                                </div>
+                                    </div>
+                                @endif
                             </div>
                             <div class="text-right">
                                 <div class="font-semibold text-gray-950">{{ money((float) $customerPayment->total_amount) }}</div>
@@ -57,18 +55,21 @@
 
                         <div class="mt-3 space-y-2 text-xs">
                             <div class="text-gray-600">{{ $typeLabel }}</div>
-                            <div class="text-gray-600">
-                                @if($allocatedInvoices->isNotEmpty())
+                            @if($allocatedInvoices->isNotEmpty())
+                                <div class="text-gray-600">
                                     {{ $allocatedInvoices->map(fn ($invoice) => 'Invoice #'.$invoice->invoice_number)->implode(', ') }}
-                                @else
-                                    -
-                                @endif
-                            </div>
+                                </div>
+                            @endif
                             <div class="text-gray-600">Alloc: {{ money((float) $allocated) }} · Unalloc: {{ money($unallocated) }}</div>
                         </div>
 
                         <x-ui.row-actions class="mt-4">
                             <x-ui.row-action label="Edit" icon="fa-solid fa-pen-to-square" tone="primary" href="{{ route('admin.payment.edit', $customerPayment) }}" />
+                            @if(isset($squareIgnoreListActions[$customerPayment->id]))
+                                <x-ui.row-action label="Ignore Square Payment" icon="fa-solid fa-ban" tone="neutral" type="button"
+                                    data-open-dialog="square-ignore-dialog" aria-haspopup="dialog" aria-controls="square-ignore-dialog"
+                                    data-square-ignore-action="{{ $squareIgnoreListActions[$customerPayment->id] }}" data-square-ignore-id="{{ $customerPayment->id }}" />
+                            @endif
                             @if(! empty($replacementDialogData['candidates'] ?? []))
                                 <x-ui.row-action label="Review matches" icon="fa-solid fa-right-left" tone="neutral"
                                     type="button"
@@ -91,15 +92,13 @@
                                 <div class="min-w-0">
                                     <a href="{{ route('admin.payment.edit', $refund) }}" class="font-semibold text-gray-900 hover:text-primary-color whitespace-nowrap">↳ #{{ $refund->id }}</a>
                                     <div class="mt-1 text-xs text-gray-600">{{ $refund->received_on?->format('M j, Y g:i a') ?? '-' }}</div>
-                                    <div class="text-xs text-gray-600">
-                                        @if($refund->user)
+                                    @if($refund->user)
+                                        <div class="text-xs text-gray-600">
                                             <a href="{{ route('admin.user.edit', $refund->user) }}" class="hover:text-primary-color hover:underline">
                                                 {{ $refund->user->getName() }}
                                             </a>
-                                        @else
-                                            -
-                                        @endif
-                                    </div>
+                                        </div>
+                                    @endif
                                 </div>
                                 <div class="text-right">
                                     <div class="font-semibold text-gray-950">{{ money(-((float) $refund->total_amount)) }}</div>
@@ -157,15 +156,13 @@
                                 </td>
                                 <td class="">
                                     <div><x-ui.date-time>{{ $customerPayment->received_on?->format('M j, Y g:i a') ?? '-' }}</x-ui.date-time></div>
-                                    <div class="text-xs text-gray-600">
-                                        @if($customerPayment->user)
+                                    @if($customerPayment->user)
+                                        <div class="text-xs text-gray-600">
                                             <a href="{{ route('admin.user.edit', $customerPayment->user) }}" class="hover:text-primary-color hover:underline">
                                                 {{ $customerPayment->user->getName() }}
                                             </a>
-                                        @else
-                                            -
-                                        @endif
-                                    </div>
+                                        </div>
+                                    @endif
                                     <div class="text-xs text-gray-600 md:hidden">{{ $typeLabel }}</div>
                                     <div class="mt-1 md:hidden">
                                         <x-ui.badge :color="$statusTone" size="xs">{{ $statusLabel }}</x-ui.badge>
@@ -173,8 +170,8 @@
                                     <div class="text-xs text-gray-600 lg:hidden mt-1">
                                         Alloc: {{ money((float) $allocated) }} · Unalloc: {{ money($unallocated) }}
                                     </div>
-                                    <div class="text-xs text-gray-600 mt-1">
-                                        @if($allocatedInvoices->isNotEmpty())
+                                    @if($allocatedInvoices->isNotEmpty())
+                                        <div class="text-xs text-gray-600 mt-1">
                                             @foreach($allocatedInvoices as $index => $invoice)
                                                 @if($index > 0)
                                                     <span>, </span>
@@ -183,10 +180,8 @@
                                                     Invoice #{{ $invoice->invoice_number }}
                                                 </a>
                                             @endforeach
-                                        @else
-                                            -
-                                        @endif
-                                    </div>
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="text-center!">{{ money((float) $customerPayment->total_amount) }}</td>
                                 <td class="hidden md:table-cell text-center!">{{ $typeLabel }}</td>
@@ -195,8 +190,8 @@
                                 </td>
                                 <td class="hidden lg:table-cell">
                                     {{ money((float) $allocated) }}
-                                    <div class="text-xs text-gray-600">
-                                        @if($allocatedInvoices->isNotEmpty())
+                                    @if($allocatedInvoices->isNotEmpty())
+                                        <div class="text-xs text-gray-600">
                                             @foreach($allocatedInvoices as $index => $invoice)
                                                 @if($index > 0)
                                                     <span>, </span>
@@ -205,15 +200,18 @@
                                                     Invoice #{{ $invoice->invoice_number }}
                                                 </a>
                                             @endforeach
-                                        @else
-                                            -
-                                        @endif
-                                    </div>
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="hidden lg:table-cell">{{ money($unallocated) }}</td>
                                 <td class="text-center!">
                                     <x-ui.row-actions class="whitespace-nowrap text-sm">
                                         <x-ui.row-action label="Edit" icon="fa-solid fa-pen-to-square" tone="primary" href="{{ route('admin.payment.edit', $customerPayment) }}" />
+                                        @if(isset($squareIgnoreListActions[$customerPayment->id]))
+                                            <x-ui.row-action label="Ignore Square Payment" icon="fa-solid fa-ban" tone="neutral" type="button"
+                                                data-open-dialog="square-ignore-dialog" aria-haspopup="dialog" aria-controls="square-ignore-dialog"
+                                                data-square-ignore-action="{{ $squareIgnoreListActions[$customerPayment->id] }}" data-square-ignore-id="{{ $customerPayment->id }}" />
+                                        @endif
                                         @if(! empty($replacementDialogData['candidates'] ?? []))
                                             <x-ui.row-action label="Review matches" icon="fa-solid fa-right-left" tone="neutral"
                                                 type="button"
@@ -237,15 +235,13 @@
                                     </td>
                                     <td>
                                         <div>↳ <x-ui.date-time>{{ $refund->received_on?->format('M j, Y g:i a') ?? '-' }}</x-ui.date-time></div>
-                                    <div class="text-xs text-gray-600">
-                                        @if($refund->user)
+                                    @if($refund->user)
+                                        <div class="text-xs text-gray-600">
                                             <a href="{{ route('admin.user.edit', $refund->user) }}" class="hover:text-primary-color hover:underline">
                                                 {{ $refund->user->getName() }}
                                             </a>
-                                        @else
-                                            -
-                                        @endif
-                                    </div>
+                                        </div>
+                                    @endif
                                         <div class="text-xs text-gray-600 md:hidden">Refund</div>
                                     </td>
                                     <td class="text-center!">{{ money(-((float) $refund->total_amount)) }}</td>
@@ -253,8 +249,8 @@
                                     <td class="hidden md:table-cell text-center!">
                                         <x-ui.badge color="slate">Refund</x-ui.badge>
                                     </td>
-                                    <td class="hidden lg:table-cell">-</td>
-                                    <td class="hidden lg:table-cell">-</td>
+                                    <td class="hidden lg:table-cell"></td>
+                                    <td class="hidden lg:table-cell"></td>
                                     <td class="w-28">
                                         <x-ui.row-actions class="whitespace-nowrap text-sm">
                                             <x-ui.row-action label="Edit" icon="fa-solid fa-pen-to-square" tone="primary" href="{{ route('admin.payment.edit', $refund) }}" />
@@ -275,6 +271,7 @@
         </x-ui.dynamic-list>
     </x-container>
     @include('admin.payment.partials.replacement-dialog')
+    @include('admin.payment.partials.square-ignore', ['squareIgnoreFromList' => true])
     </div>
 
 <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
