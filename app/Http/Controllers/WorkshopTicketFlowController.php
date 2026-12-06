@@ -23,7 +23,6 @@ use App\Services\DocumentNumberService;
 use App\Services\SquareApiService;
 use App\Services\StoreCouponService;
 use App\Services\WorkshopCheckoutSelection;
-use App\Services\WorkshopRecommendationService;
 use App\Services\WorkshopRegistrationGroupService;
 use App\Services\WorkshopTicketOrderEmailService;
 use App\Services\WorkshopTicketService;
@@ -247,7 +246,7 @@ class WorkshopTicketFlowController extends Controller
 
         if (! empty($workshop->optional_product_ids)) { return redirect()->route('workshop.ticket.flow.equipment', $workshop); }
 
-        if ($this->availableCombinedWorkshopCandidates($workshop, $ticketService)->isNotEmpty()) {
+        if (count($selectedIds) > 1 || $this->availableCombinedWorkshopCandidates($workshop, $ticketService)->isNotEmpty()) {
             return redirect()->route('workshop.ticket.flow.cart', $workshop);
         }
 
@@ -281,7 +280,9 @@ class WorkshopTicketFlowController extends Controller
             ->values();
 
         if ($additionalWorkshops->isEmpty()) {
-            return redirect()->route('workshop.ticket.flow.payment', $workshop);
+            return redirect()->route(($session['review_required'] ?? false) && ! ($session['reviewed'] ?? false)
+                ? 'workshop.ticket.flow.review'
+                : 'workshop.ticket.flow.payment', $workshop);
         }
 
         $ticketPricing = $this->calculateTicketCheckoutPricing($workshop, $tickets);
@@ -293,6 +294,7 @@ class WorkshopTicketFlowController extends Controller
             'additionalWorkshops' => $additionalWorkshops,
             'availability' => $availability,
             'cartSummary' => $this->cartTicketSummary($ticketPricing),
+            'showWorkshopOffers' => app(WorkshopCheckoutSelection::class)->offersEnabled(),
             'offers' => $this->cartWorkshopOffers($additionalWorkshops, $availability, $session, $ticketService),
         ]);
     }
@@ -1860,7 +1862,7 @@ class WorkshopTicketFlowController extends Controller
         return redirect()->route('workshop.ticket.flow.complete', $workshop);
     }
 
-    public function complete(Workshop $workshop, WorkshopRecommendationService $recommendations): View|RedirectResponse
+    public function complete(Workshop $workshop): View|RedirectResponse
     {
         $this->ensureWorkshopPubliclyVisible($workshop);
 
@@ -1904,7 +1906,6 @@ class WorkshopTicketFlowController extends Controller
             'sentToEmail' => $sentToEmail,
             'accessToken' => $accessToken,
             'ticketPricing' => $ticketPricing,
-            'recommendedWorkshops' => $recommendations->forWorkshop($workshop)->reject(fn (Workshop $item) => in_array($item->id, $this->checkoutWorkshopIds($workshop), true)),
         ]);
     }
 

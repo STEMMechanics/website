@@ -29,7 +29,7 @@ class WorkshopCheckoutCart
         })->filter();
 
         return $eligible->first(fn (Workshop $anchor) => in_array($workshop->id, session('ticket_checkout_flow.'.$anchor->id.'.workshop_ids', [$anchor->id]), true))
-            ?? $eligible->first();
+            ?? ($selection->offersEnabled() ? $eligible->first() : null);
     }
 
     /** Active reservations belong to the current browser session, including guest bookings. */
