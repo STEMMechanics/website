@@ -43,6 +43,30 @@ test('adding and removing workshops updates selection, timer and cart without na
     assert.equal(suggestions.busy, false);
 });
 
+test('optional workshops display separate prices and the review label follows the server subtotal', async () => {
+    const anchorOnly = {subtotal:'$84.00', workshops:{anchor:{count:2, price:'$84.00'}}};
+    const offers = {other:{count:1, price:'+$30.00'}, free:{count:2, price:'Free'}};
+    const {SM} = load(async (url, options) => {
+        const adding = JSON.parse(options.body).action === 'add';
+        return {ok:true, json:async () => ({
+            selected: adding ? ['anchor', 'other'] : ['anchor'],
+            cart_summary: adding ? {subtotal:'$114.00', workshops:{...anchorOnly.workshops, other:{count:1, price:'$30.00'}}} : anchorOnly,
+            offers: adding ? {free:offers.free} : offers,
+        })};
+    });
+    const suggestions = SM.workshopSuggestions({selected:['anchor'], workshopTitle:'Minecraft Lab', cartSummary:anchorOnly, offers});
+    assert.equal(suggestions.heldLabel('anchor'), '2 tickets · $84.00');
+    assert.equal(suggestions.offerLabel('other'), '+$30.00 for 1 ticket');
+    assert.equal(suggestions.offerLabel('free'), 'Free for 2 tickets');
+    assert.equal(suggestions.reviewLabel(), 'Continue with Minecraft Lab only');
+    await suggestions.change('other');
+    assert.equal(suggestions.heldLabel('other'), '1 ticket · $30.00');
+    assert.equal(suggestions.reviewLabel(), 'Review 2 workshops · $114.00');
+    await suggestions.change('other');
+    assert.equal(suggestions.reviewLabel(), 'Continue with Minecraft Lab only');
+    assert.equal(suggestions.offerLabel('other'), '+$30.00 for 1 ticket');
+});
+
 test('a capacity error keeps the selection unchanged and displays the server message', async () => {
     const {SM, events} = load(async () => ({ok:false, json:async () => ({errors:{workshop_id:['No places remain.']}})}));
     const suggestions = SM.workshopSuggestions({selected:['anchor']});
@@ -158,7 +182,7 @@ test('removing a selected sold-out workshop updates availability and allows addi
     assert.equal(suggestions.label('other'), 'Remove');
     await suggestions.change('other');
     assert.equal(suggestions.soldOut('other'), false);
-    assert.equal(suggestions.label('other'), 'Add to booking');
+    assert.equal(suggestions.label('other', 'STEM Makers Day'), 'Add STEM Makers Day');
     await suggestions.change('other');
     assert.equal(suggestions.label('other'), 'Remove');
     assert.equal(suggestions.error, '');

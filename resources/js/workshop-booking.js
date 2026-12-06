@@ -2,11 +2,26 @@ window.SM = window.SM || {};
 window.SM.workshopSuggestions = config => ({
     selected: config.selected || [],
     availability: config.availability || {},
+    summary: config.cartSummary || {},
+    offers: config.offers || {},
+    ticketCount(count) { return count + (count === 1 ? ' ticket' : ' tickets'); },
+    offerLabel(id) {
+        const offer = this.offers[id];
+        return offer?.count > 0 ? offer.price + ' for ' + this.ticketCount(offer.count) : '';
+    },
+    heldLabel(id) {
+        const held = this.summary.workshops?.[id];
+        return held ? this.ticketCount(held.count) + ' · ' + held.price : '';
+    },
+    reviewLabel() {
+        if (this.selected.length === 1) return 'Continue with ' + config.workshopTitle + ' only';
+        return 'Review ' + this.selected.length + ' workshops' + (this.summary.subtotal ? ' · ' + this.summary.subtotal : '');
+    },
     soldOut(id) { return this.availability[id] != null && this.availability[id] < 1; },
-    label(id) {
+    label(id, title) {
         if (this.selected.includes(id)) return 'Remove';
         if (this.soldOut(id)) return 'Sold out';
-        return this.availability[id] != null && this.availability[id] < config.participantCount ? 'Add to booking' : 'Add workshop';
+        return title ? 'Add ' + title : 'Add workshop';
     },
     busy: false,
     error: '',
@@ -26,6 +41,8 @@ window.SM.workshopSuggestions = config => ({
             if (!response.ok) throw new Error(Object.values(result.errors || {}).flat()[0] || result.message || 'Unable to update your booking. Please try again.');
             this.selected = result.selected;
             this.availability = result.availability || this.availability;
+            this.summary = result.cart_summary || this.summary;
+            this.offers = result.offers || this.offers;
             window.dispatchEvent(new CustomEvent('workshop-hold-updated', {detail: {expires_at: result.expires_at, booking_id: config.bookingId}}));
             window.dispatchEvent(new CustomEvent('workshop-cart-updated', {detail: result.bookings}));
         } catch (error) {

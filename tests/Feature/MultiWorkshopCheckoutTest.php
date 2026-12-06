@@ -58,6 +58,42 @@ class MultiWorkshopCheckoutTest extends TestCase
         ]])->assertSessionHasNoErrors();
     }
 
+    public function test_cart_distinguishes_optional_workshops_and_updates_held_ticket_subtotal(): void
+    {
+        $anchor = $this->createTicketedWorkshop(['title' => 'Minecraft Lab', 'price' => '42']);
+        $other = $this->createTicketedWorkshop([
+            'title' => 'STEM Makers Day',
+            'price' => '42',
+            'early_bird_price' => 30,
+            'early_bird_ticket_limit' => 1,
+            'early_bird_ends_at' => now()->addDay(),
+            'max_tickets' => 2,
+        ]);
+        $this->begin($anchor);
+        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()
+            ->assertSeeInOrder(['Your booking', '2 tickets · $84.00', 'Add another workshop? (Optional)', 'These are separate events.', '+$72.00 for 2 tickets', 'Continue with Minecraft Lab only']);
+        $this->assertSame(0, $other->tickets()->count());
+
+        $this->postJson(route('workshop.ticket.flow.cart.update', $anchor), [
+            'action' => 'add', 'workshop_id' => $other->id,
+        ])->assertOk()
+            ->assertJsonPath('cart_summary.subtotal', '$156.00')
+            ->assertJsonPath('cart_summary.workshops.'.$other->id.'.count', 2)
+            ->assertJsonPath('cart_summary.workshops.'.$other->id.'.price', '$72.00');
+
+        $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()
+            ->assertSee('Review 2 workshops · $156.00')
+            ->assertSee('Remove');
+
+        $this->postJson(route('workshop.ticket.flow.cart.update', $anchor), [
+            'action' => 'remove', 'workshop_id' => $other->id,
+        ])->assertOk()
+            ->assertJsonPath('cart_summary.subtotal', '$84.00')
+            ->assertJsonPath('offers.'.$other->id.'.price', '+$72.00');
+        $this->cartAction($anchor, 'continue')->assertRedirect(route('workshop.ticket.flow.review', $anchor));
+        $this->assertSame(0, $other->tickets()->count());
+    }
+
     public function test_review_selections_match_reserved_tickets_including_newly_added_workshops(): void
     {
         $anchor = $this->createTicketedWorkshop(['price' => '15']);
@@ -580,7 +616,7 @@ class MultiWorkshopCheckoutTest extends TestCase
         $bookings = app(WorkshopCheckoutCart::class)->bookings();
         $this->assertCount(1, $bookings);
         $this->assertSame(4, $bookings[0]['count']);
-        $this->get($bookings[0]['url'])->assertOk()->assertSee('More workshops');
+        $this->get($bookings[0]['url'])->assertOk()->assertSee('Add another workshop? (Optional)');
         $this->assertSame($ids, Ticket::orderBy('id')->pluck('id')->all());
         $this->travel(11)->minutes();
         $this->assertSame([], app(WorkshopCheckoutCart::class)->bookings());
