@@ -54,16 +54,18 @@ test('optional workshops display separate prices and the review label follows th
             offers: adding ? {free:offers.free} : offers,
         })};
     });
-    const suggestions = SM.workshopSuggestions({selected:['anchor'], workshopTitle:'Minecraft Lab', cartSummary:anchorOnly, offers});
+    const suggestions = SM.workshopSuggestions({selected:['anchor'], cartSummary:anchorOnly, offers});
     assert.equal(suggestions.heldLabel('anchor'), '2 tickets · $84.00');
     assert.equal(suggestions.offerLabel('other'), '+$30.00 for 1 ticket');
     assert.equal(suggestions.offerLabel('free'), 'Free for 2 tickets');
-    assert.equal(suggestions.reviewLabel(), 'Continue with Minecraft Lab only');
+    assert.equal(suggestions.reviewLabel(), 'Continue with one workshop');
     await suggestions.change('other');
     assert.equal(suggestions.heldLabel('other'), '1 ticket · $30.00');
-    assert.equal(suggestions.reviewLabel(), 'Review 2 workshops · $114.00');
+    assert.equal(suggestions.workshopCountLabel(), '2 workshops');
+    assert.equal(suggestions.summary.subtotal, '$114.00');
+    assert.equal(suggestions.reviewLabel(), 'Review booking');
     await suggestions.change('other');
-    assert.equal(suggestions.reviewLabel(), 'Continue with Minecraft Lab only');
+    assert.equal(suggestions.reviewLabel(), 'Continue with one workshop');
     assert.equal(suggestions.offerLabel('other'), '+$30.00 for 1 ticket');
 });
 

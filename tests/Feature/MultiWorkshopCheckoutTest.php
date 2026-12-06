@@ -71,7 +71,7 @@ class MultiWorkshopCheckoutTest extends TestCase
         ]);
         $this->begin($anchor);
         $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()
-            ->assertSeeInOrder(['Your booking', '2 tickets · $84.00', 'Add another workshop? (Optional)', 'These are separate events.', '+$72.00 for 2 tickets', 'Continue with Minecraft Lab only']);
+            ->assertSeeInOrder(['Remaining:', 'Current booking', '2 tickets · $84.00', 'Add another workshop?', '(Optional)', 'These are separate events.', '+$72.00 for 2 tickets', 'Continue with one workshop']);
         $this->assertSame(0, $other->tickets()->count());
 
         $this->postJson(route('workshop.ticket.flow.cart.update', $anchor), [
@@ -82,7 +82,7 @@ class MultiWorkshopCheckoutTest extends TestCase
             ->assertJsonPath('cart_summary.workshops.'.$other->id.'.price', '$72.00');
 
         $this->get(route('workshop.ticket.flow.cart', $anchor))->assertOk()
-            ->assertSee('Review 2 workshops · $156.00')
+            ->assertSeeInOrder(['Ticket subtotal', '2 workshops', '$156.00', 'Cancel', 'Review booking'])
             ->assertSee('Remove');
 
         $this->postJson(route('workshop.ticket.flow.cart.update', $anchor), [
@@ -616,7 +616,7 @@ class MultiWorkshopCheckoutTest extends TestCase
         $bookings = app(WorkshopCheckoutCart::class)->bookings();
         $this->assertCount(1, $bookings);
         $this->assertSame(4, $bookings[0]['count']);
-        $this->get($bookings[0]['url'])->assertOk()->assertSee('Add another workshop? (Optional)');
+        $this->get($bookings[0]['url'])->assertOk()->assertSee('Add another workshop?')->assertSee('(Optional)');
         $this->assertSame($ids, Ticket::orderBy('id')->pluck('id')->all());
         $this->travel(11)->minutes();
         $this->assertSame([], app(WorkshopCheckoutCart::class)->bookings());

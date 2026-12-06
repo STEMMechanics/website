@@ -13,9 +13,11 @@ window.SM.workshopSuggestions = config => ({
         const held = this.summary.workshops?.[id];
         return held ? this.ticketCount(held.count) + ' · ' + held.price : '';
     },
+    workshopCountLabel() {
+        return this.selected.length + (this.selected.length === 1 ? ' workshop' : ' workshops');
+    },
     reviewLabel() {
-        if (this.selected.length === 1) return 'Continue with ' + config.workshopTitle + ' only';
-        return 'Review ' + this.selected.length + ' workshops' + (this.summary.subtotal ? ' · ' + this.summary.subtotal : '');
+        return this.selected.length === 1 ? 'Continue with one workshop' : 'Review booking';
     },
     soldOut(id) { return this.availability[id] != null && this.availability[id] < 1; },
     label(id, title) {
