@@ -273,15 +273,15 @@
                             <x-ui.button color="primary-outline" class="w-full justify-center" href="{{ route('admin.workshop.run-sheet', $workshop) }}">
                                 <i class="fa-solid fa-list-check mr-1.5" aria-hidden="true"></i>Manage
                             </x-ui.button>
+                            @if($adminCanViewTickets ?? false)
+                                <x-ui.button color="primary-outline" class="w-full justify-center" href="{{ route('admin.workshop.tickets', $workshop) }}">
+                                    <i class="fa-solid fa-ticket mr-1.5" aria-hidden="true"></i>Tickets
+                                </x-ui.button>
+                            @endif
                         </div>
-                        @if($workshop->registration === 'interest' || (int) ($interestCount ?? 0) > 0 || ($adminCanViewTickets ?? false))
+                        @if($workshop->registration === 'interest' || (int) ($interestCount ?? 0) > 0)
                             <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2 border-t border-slate-200 pt-3 text-sm">
-                                @if($workshop->registration === 'interest' || (int) ($interestCount ?? 0) > 0)
-                                    <a class="font-medium text-primary-color hover:underline" href="{{ route('admin.workshop.interests', $workshop) }}">View Interests</a>
-                                @endif
-                                @if($adminCanViewTickets ?? false)
-                                    <a class="font-medium text-primary-color hover:underline" href="{{ route('admin.workshop.tickets', $workshop) }}">Tickets</a>
-                                @endif
+                                <a class="font-medium text-primary-color hover:underline" href="{{ route('admin.workshop.interests', $workshop) }}">View Interests</a>
                             </div>
                         @endif
                     </section>
