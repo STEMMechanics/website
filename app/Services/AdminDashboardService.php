@@ -502,7 +502,7 @@ class AdminDashboardService
     {
         $recordedEnd = $buckets[array_key_last($buckets)]['end']->copy()->min(today()->addDay());
         $paymentBucketSql = $this->bucketCaseSql('received_on', $buckets);
-        $payments = Payment::query()
+        $payments = Payment::query()->withoutIgnoredSquarePayments()
             ->whereNotNull('received_on')
             ->where('received_on', '>=', $buckets[0]['start'])
             ->where('received_on', '<', $recordedEnd)
@@ -706,7 +706,7 @@ class AdminDashboardService
         $dates = [
             AnalyticsEvent::query()->min('created_at'),
             Ticket::query()->min('created_at'),
-            Payment::query()->min('received_on'),
+            Payment::query()->withoutIgnoredSquarePayments()->min('received_on'),
             Expense::query()->min('paid_on'),
             StoreOrder::query()->min('paid_at'),
             User::query()->min('email_verified_at'),
@@ -722,8 +722,8 @@ class AdminDashboardService
 
     private function profitBefore(Carbon $end): float
     {
-        $income = Payment::query()->where('kind', Payment::KIND_PAYMENT)->where('received_on', '<', $end)->sum('total_amount');
-        $refunds = Payment::query()->where('kind', Payment::KIND_REFUND)->where('received_on', '<', $end)->sum('total_amount');
+        $income = Payment::query()->withoutIgnoredSquarePayments()->where('kind', Payment::KIND_PAYMENT)->where('received_on', '<', $end)->sum('total_amount');
+        $refunds = Payment::query()->withoutIgnoredSquarePayments()->where('kind', Payment::KIND_REFUND)->where('received_on', '<', $end)->sum('total_amount');
         $expenses = Expense::query()->where('paid_on', '<', $end->toDateString())->sum('total_amount');
 
         return round((float) $income - (float) $refunds - (float) $expenses, 2);
@@ -754,7 +754,7 @@ class AdminDashboardService
 
     private function sumPaymentsBetween(Carbon $start, Carbon $end, string $kind): float
     {
-        return round((float) Payment::query()
+        return round((float) Payment::query()->withoutIgnoredSquarePayments()
             ->where('kind', $kind)
             ->whereNotNull('received_on')
             ->where('received_on', '>=', $start)

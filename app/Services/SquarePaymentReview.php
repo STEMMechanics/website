@@ -24,9 +24,7 @@ class SquarePaymentReview
             ->whereNotNull('payments.square_integration_meta->square_payment_id')
             ->where('payments.square_integration_meta->square_payment_id', '<>', '')
             ->whereDoesntHave('allocations', fn (Builder $allocations) => $allocations->where('allocated_amount', '>', 0))
-            ->whereNotExists(fn ($ignored) => $ignored->selectRaw('1')
-                ->from('square_ignored_payments')
-                ->whereColumn('square_ignored_payments.square_payment_id', 'payments.square_integration_meta->square_payment_id'))
+            ->withoutIgnoredSquarePayments()
             ->whereRaw('payments.total_amount > (select coalesce(sum(refunds.total_amount), 0) from payments as refunds where refunds.refund_of_payment_id = payments.id)')
             ->whereRaw("round(payments.total_amount * 100) > coalesce(cast({$gatewayRefund} as decimal(18, 0)), 0)");
     }

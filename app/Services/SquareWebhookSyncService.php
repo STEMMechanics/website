@@ -64,10 +64,7 @@ class SquareWebhookSyncService
         if ($event instanceof SquareWebhookEvent) {
             $newPaymentId = $customerPayment?->id;
             $eventPaymentId = $event->payment_id !== null ? (int) $event->payment_id : null;
-            if ($ignored && $eventPaymentId !== null) {
-                $event->payment_id = null;
-                $eventUpdated = true;
-            } elseif ($newPaymentId !== null && $eventPaymentId !== $newPaymentId) {
+            if ($newPaymentId !== null && $eventPaymentId !== $newPaymentId) {
                 $event->payment_id = $newPaymentId;
                 $eventUpdated = true;
             }
@@ -90,16 +87,9 @@ class SquareWebhookSyncService
 
     private function isIgnoredSquarePaymentId(string $squarePaymentId): bool
     {
-        static $cache = [];
-        if (array_key_exists($squarePaymentId, $cache)) {
-            return $cache[$squarePaymentId];
-        }
-
-        $cache[$squarePaymentId] = SquareIgnoredPayment::query()
+        return SquareIgnoredPayment::query()
             ->where('square_payment_id', $squarePaymentId)
             ->exists();
-
-        return $cache[$squarePaymentId];
     }
 
     private function applyWebhookToPayment(

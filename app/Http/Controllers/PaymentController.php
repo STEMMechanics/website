@@ -13,6 +13,8 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\SquareApiService;
 use App\Services\SquarePaymentReview;
+use App\Services\SquarePaymentIgnore;
+use App\Services\SquareWebhookSyncService;
 use Illuminate\Http\Response;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,7 +36,7 @@ class PaymentController extends Controller
 
         $userId = (string) Auth::id();
 
-        $query = Payment::query()
+        $query = Payment::query()->withoutIgnoredSquarePayments()
             ->where('user_id', $userId)
             ->whereNull('refund_of_payment_id')
             ->where('kind', Payment::KIND_PAYMENT)
@@ -68,7 +70,7 @@ class PaymentController extends Controller
             ->tap(fn ($listingQuery) => app(\App\Services\SiteListControls::class)->apply($listingQuery))->paginate(\App\Support\ListPageSize::resolve(25))
             ->onEachSide(1);
 
-        $creditPayments = Payment::query()
+        $creditPayments = Payment::query()->withoutIgnoredSquarePayments()
             ->where('user_id', $userId)
             ->whereNull('refund_of_payment_id')
             ->where('kind', Payment::KIND_PAYMENT)
@@ -124,7 +126,7 @@ class PaymentController extends Controller
         }
 
         $unallocatedFilter = function ($query): void {
-            $query->whereRaw('(
+            $query->withoutIgnoredSquarePayments()->whereRaw('(
                 total_amount - (
                     SELECT COALESCE(SUM(ipa.allocated_amount), 0)
                     FROM invoice_payment_allocations ipa
@@ -560,7 +562,7 @@ class PaymentController extends Controller
         return redirect()->route('admin.payment.index');
     }
 
-    public function edit(Payment $payment)
+    public function edit(Payment $payment, SquarePaymentIgnore $ignore)
     {
         $invoiceQuery = Invoice::query()->with('user');
         if ($payment->refund_of_payment_id === null) {
@@ -586,9 +588,12 @@ class PaymentController extends Controller
             'refunds.allocations.invoice',
             'refunds.user'
         );
+        $squareIgnoreRecord = $customerPayment->isAutoImportedSquarePos()
+            ? $ignore->record((string) $customerPayment->square_payment_id)
+            : null;
         $replacementDialogData = $this->paymentReplacementDialogData(
             $customerPayment,
-            $this->matchingEftposPaymentsForReplacement($customerPayment)
+            $squareIgnoreRecord ? collect() : $this->matchingEftposPaymentsForReplacement($customerPayment)
         );
         $existingInvoiceOptionsById = collect($this->paymentInvoiceOptions(
             $customerPayment->allocations
@@ -601,6 +606,8 @@ class PaymentController extends Controller
 
         return view('admin.payment.edit', [
             'customerPayment' => $customerPayment,
+            'canIgnoreSquarePayment' => $ignore->canIgnore($customerPayment),
+            'squareIgnoreRecord' => $squareIgnoreRecord,
             'users' => User::query()->orderBy('firstname')->orderBy('surname')->get(),
             'invoices' => $invoices,
             'invoiceOptions' => $invoiceOptions,
@@ -614,8 +621,43 @@ class PaymentController extends Controller
         ]);
     }
 
+    public function ignoreSquarePayment(Request $request, Payment $payment, SquarePaymentIgnore $ignore): RedirectResponse
+    {
+        abort_unless($payment->isAutoImportedSquarePos(), 404);
+        $validated = $request->validate($ignore->validationRules());
+        $ignore->ignore((string) $payment->square_payment_id, $validated, Auth::id(), $payment);
+
+        return redirect()->route('admin.payment.edit', $payment)
+            ->with('message', 'Square payment ignored.')
+            ->with('message-title', 'Ignore rule saved')
+            ->with('message-type', 'success');
+    }
+
+    public function undoSquarePaymentIgnore(
+        Payment $payment,
+        SquarePaymentIgnore $ignore,
+        SquareWebhookSyncService $sync,
+    ): RedirectResponse {
+        abort_unless($payment->isAutoImportedSquarePos(), 404);
+        $ignore->undo((string) $payment->square_payment_id, $sync);
+
+        return redirect()->route('admin.payment.edit', $payment)
+            ->with('message', 'Square payment returned to review if still unallocated.')
+            ->with('message-title', 'Ignore rule removed')
+            ->with('message-type', 'success');
+    }
+
+    private function ensureSquarePaymentIsNotIgnored(Payment $payment): void
+    {
+        if ($payment->isAutoImportedSquarePos() && app(SquarePaymentIgnore::class)->record((string) $payment->square_payment_id)) {
+            throw ValidationException::withMessages(['square_ignore' => 'Undo the Square payment ignore rule before making changes.']);
+        }
+    }
+
     public function update(Request $request, Payment $payment)
     {
+        $this->ensureSquarePaymentIsNotIgnored($payment);
+
         if ($payment->isRefund()) {
             $validated = $request->validate([
                 'notes' => ['nullable', 'string'],
@@ -643,6 +685,8 @@ class PaymentController extends Controller
         ]);
 
         DB::transaction(function () use ($payment, $validated, $request): void {
+            $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
+            $this->ensureSquarePaymentIsNotIgnored($payment);
             $payment->user_id = (string) $validated['user_id'];
             $payment->reference = $validated['reference'] ?? null;
             $payment->notes = $validated['notes'] ?? null;
@@ -671,6 +715,8 @@ class PaymentController extends Controller
 
     public function replaceWithSquarePayment(Request $request, Payment $payment): RedirectResponse
     {
+        $this->ensureSquarePaymentIsNotIgnored($payment);
+
         if ($payment->isRefund()) {
             session()->flash('message', 'Refund payments cannot be replaced.');
             session()->flash('message-title', 'Replacement blocked');
@@ -692,7 +738,7 @@ class PaymentController extends Controller
             'email_receipt' => ['nullable', 'boolean'],
         ]);
 
-        $matchedPayment = Payment::query()
+        $matchedPayment = Payment::query()->withoutIgnoredSquarePayments()
             ->with([
                 'user',
                 'allocations.invoice',
@@ -772,6 +818,8 @@ class PaymentController extends Controller
         DB::transaction(function () use ($payment, $matchedPayment): void {
             $sourcePayment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
             $targetPayment = Payment::query()->lockForUpdate()->findOrFail($matchedPayment->id);
+            $this->ensureSquarePaymentIsNotIgnored($sourcePayment);
+            $this->ensureSquarePaymentIsNotIgnored($targetPayment);
 
             $sourceIsSquareManaged = $this->isSquareManagedPayment($sourcePayment);
             $targetIsSquareManaged = $this->isSquareManagedPayment($targetPayment);
@@ -867,6 +915,8 @@ class PaymentController extends Controller
         Payment $payment,
         SquareApiService $squareApi
     ): RedirectResponse {
+        $this->ensureSquarePaymentIsNotIgnored($payment);
+
         if (! $squareApi->isEnabled()) {
             return $this->squareErrorRedirect('Square is not enabled.');
         }
@@ -952,6 +1002,8 @@ class PaymentController extends Controller
         Payment $payment,
         SquareApiService $squareApi
     ): RedirectResponse {
+        $this->ensureSquarePaymentIsNotIgnored($payment);
+
         if ($this->isCreditGrantPayment($payment)) {
             return $this->squareErrorRedirect('Credit payments are not refundable.');
         }
@@ -1055,6 +1107,8 @@ class PaymentController extends Controller
 
     public function refundManual(Request $request, Payment $payment): RedirectResponse
     {
+        $this->ensureSquarePaymentIsNotIgnored($payment);
+
         $wasRetainedAsAccountCredit = SquareRefundOperation::query()
             ->where('payment_id', $payment->id)
             ->where('status', SquareRefundOperation::STATUS_COMPLETED)
@@ -1678,7 +1732,7 @@ class PaymentController extends Controller
         $start = $payment->received_on->copy()->subDays(self::EFTPOS_MERGE_WINDOW_DAYS)->startOfDay();
         $end = $payment->received_on->copy()->addDays(self::EFTPOS_MERGE_WINDOW_DAYS)->endOfDay();
 
-        return Payment::query()
+        return Payment::query()->withoutIgnoredSquarePayments()
             ->whereNull('refund_of_payment_id')
             ->where('kind', Payment::KIND_PAYMENT)
             ->where('payment_method', Payment::PAYMENT_METHOD_EFTPOS)

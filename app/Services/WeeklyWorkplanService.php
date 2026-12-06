@@ -96,8 +96,8 @@ class WeeklyWorkplanService
             'workshop_views' => AnalyticsEvent::query()->whereIn('route_name', ['workshop.index', 'workshop.show'])->whereBetween('created_at', [$lastStart, $lastEnd])->count(),
             'tickets_sold' => Ticket::query()->whereBetween('created_at', [$lastStart, $lastEnd])->whereIn('status', Ticket::activePurchasedStatuses())->count(),
             'orders' => StoreOrder::query()->whereBetween('created_at', [$lastStart, $lastEnd])->where('status', '!=', StoreOrder::STATUS_CANCELLED)->count(),
-            'income' => (float) Payment::query()->where('kind', Payment::KIND_PAYMENT)->whereBetween('received_on', [$lastStart, $lastEnd])->sum('total_amount'),
-            'refunds' => abs((float) Payment::query()->where('kind', Payment::KIND_REFUND)->whereBetween('received_on', [$lastStart, $lastEnd])->sum('total_amount')),
+            'income' => (float) Payment::query()->withoutIgnoredSquarePayments()->where('kind', Payment::KIND_PAYMENT)->whereBetween('received_on', [$lastStart, $lastEnd])->sum('total_amount'),
+            'refunds' => abs((float) Payment::query()->withoutIgnoredSquarePayments()->where('kind', Payment::KIND_REFUND)->whereBetween('received_on', [$lastStart, $lastEnd])->sum('total_amount')),
             'expenses' => (float) Expense::query()->whereBetween('paid_on', [$lastStart, $lastEnd])->sum('total_amount'),
         ];
         $previousWebsiteStats = [
