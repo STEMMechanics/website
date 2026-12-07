@@ -100,6 +100,70 @@ class AdminStemcraftContentTest extends TestCase
             ]);
     }
 
+    public function test_challenge_title_round_trips_as_plain_text_in_the_editor_and_public_page(): void
+    {
+        $title = "Santa's Village & \"Friends\"";
+        $this->actingAs($this->createAdminUser())
+            ->put(route('admin.stemcraft-content.update'), $this->validContentPayload([
+                'monthly_challenge' => ['title' => $title],
+            ]))
+            ->assertRedirect(route('admin.stemcraft-content.edit'));
+
+        $this->assertSame($title, SiteOption::value('stemcraft.monthly-challenge.title'));
+
+        $this->get(route('admin.stemcraft-content.edit'))
+            ->assertOk()
+            ->assertSee('Build instructions')
+            ->assertSee('name="monthly_challenge[prompt]"', false)
+            ->assertSee('value="'.e($title).'"', false)
+            ->assertDontSee(e(e($title)), false);
+
+        $this->get(route('stemcraft.index'))
+            ->assertOk()
+            ->assertSee($title)
+            ->assertDontSee(e(e($title)), false);
+    }
+
+    public function test_challenge_title_is_repopulated_without_double_escaping_after_validation_error(): void
+    {
+        $title = "Santa's Village & \"Friends\"";
+
+        $this->actingAs($this->createAdminUser())
+            ->from(route('admin.stemcraft-content.edit'))
+            ->put(route('admin.stemcraft-content.update'), $this->validContentPayload([
+                'monthly_challenge' => ['title' => $title, 'description' => ''],
+            ]))
+            ->assertRedirect(route('admin.stemcraft-content.edit'))
+            ->assertSessionHasErrors('monthly_challenge.description');
+
+        $this->get(route('admin.stemcraft-content.edit'))
+            ->assertOk()
+            ->assertSee('value="'.e($title).'"', false)
+            ->assertDontSee(e(e($title)), false);
+    }
+
+    public function test_legacy_encoded_challenge_title_is_repaired_without_changing_other_options(): void
+    {
+        SiteOption::query()->updateOrCreate(['name' => 'stemcraft.monthly-challenge.title'], [
+            'value' => 'Santa&amp;#039;s Village',
+        ]);
+        SiteOption::query()->updateOrCreate(['name' => 'stemcraft.monthly-challenge.description'], [
+            'value' => 'Leave Markdown &amp; text as saved.',
+        ]);
+
+        $repair = require database_path('migrations/2026_12_07_000001_repair_stemcraft_challenge_title.php');
+        $repair->up();
+
+        $this->assertDatabaseHas('site_options', [
+            'name' => 'stemcraft.monthly-challenge.title',
+            'value' => "Santa's Village",
+        ]);
+        $this->assertDatabaseHas('site_options', [
+            'name' => 'stemcraft.monthly-challenge.description',
+            'value' => 'Leave Markdown &amp; text as saved.',
+        ]);
+    }
+
     public function test_admin_navigation_links_to_stemcraft_content_page(): void
     {
         $this->actingAs($this->createAdminUser())
