@@ -21,25 +21,25 @@
                         <x-ui.input
                             label="Challenge Title"
                             name="monthly_challenge[title]"
-                            value="{{ old('monthly_challenge.title', $monthlyChallenge['title'] ?? '') }}"
-                            error="{{ $errors->first('monthly_challenge.title') }}"
+                            :value="old('monthly_challenge.title', $monthlyChallenge['title'] ?? '')"
+                            :error="$errors->first('monthly_challenge.title')"
                         />
                         <x-ui.input
                             type="textarea"
                             label="Description"
                             name="monthly_challenge[description]"
                             rows="4"
-                            value="{{ old('monthly_challenge.description', $monthlyChallenge['description'] ?? '') }}"
-                            error="{{ $errors->first('monthly_challenge.description') }}"
+                            :value="old('monthly_challenge.description', $monthlyChallenge['description'] ?? '')"
+                            :error="$errors->first('monthly_challenge.description')"
                             info="Supports basic Markdown such as **bold**, links and bullet lists."
                         />
                         <x-ui.input
                             type="textarea"
-                            label="Prompt"
+                            label="Build instructions"
                             name="monthly_challenge[prompt]"
                             rows="3"
-                            value="{{ old('monthly_challenge.prompt', $monthlyChallenge['prompt'] ?? '') }}"
-                            error="{{ $errors->first('monthly_challenge.prompt') }}"
+                            :value="old('monthly_challenge.prompt', $monthlyChallenge['prompt'] ?? '')"
+                            :error="$errors->first('monthly_challenge.prompt')"
                             info="Supports basic Markdown for short instructions or dot points."
                         />
                     </div>
@@ -48,14 +48,14 @@
                         <x-ui.media
                             label="Challenge Image"
                             name="monthly_challenge[image]"
-                            value="{{ old('monthly_challenge.image', $monthlyChallenge['image'] ?? '') }}"
+                            :value="old('monthly_challenge.image', $monthlyChallenge['image'] ?? '')"
                             allow_uploads="true"
                         />
                         <x-ui.input
                             label="Image Alt Text"
                             name="monthly_challenge[image_alt]"
-                            value="{{ old('monthly_challenge.image_alt', $monthlyChallenge['image_alt'] ?? '') }}"
-                            error="{{ $errors->first('monthly_challenge.image_alt') }}"
+                            :value="old('monthly_challenge.image_alt', $monthlyChallenge['image_alt'] ?? '')"
+                            :error="$errors->first('monthly_challenge.image_alt')"
                         />
                     </div>
                 </div>
