@@ -1,11 +1,10 @@
 <x-layout>
     <x-admin.server.audit-mast />
 
-    <x-container>
+    <x-container class="pt-4">
         <x-ui.dynamic-list name="admin-server-audit">
 
-
-        <x-ui.collection-controls class="my-5" />
+        <x-ui.collection-controls />
 
         <form method="GET" class="my-4 bg-white border border-gray-200 rounded-lg shadow-sm p-4 flex flex-wrap items-end gap-3">
             <x-ui.grid class="w-full md:grid-cols-3 gap-3 text-xs text-gray-600">

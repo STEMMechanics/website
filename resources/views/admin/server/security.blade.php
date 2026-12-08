@@ -92,9 +92,13 @@
                         </x-slot:header>
                         <x-slot:body>
                             @foreach($events as $row)
-                                <tr>
+                                @php($isNew = $showUnseen && $row->severity === 'high' && !$row->seen_by_viewer)
+                                <tr @if($isNew) data-security-unseen class="bg-amber-50" @endif>
                                     <td>
                                         <a class="font-semibold text-primary-color hover:underline" href="{{ route('admin.server.security.show', $row) }}">{{ $row->label() }}</a>
+                                        @if($isNew)
+                                            <x-ui.badge color="warning" class="ml-1">New</x-ui.badge>
+                                        @endif
                                         <div class="text-xs text-gray-500 md:hidden">{{ ucfirst($row->outcome) }}</div>
                                         <div class="text-xs text-gray-500 lg:hidden">{{ $row->reviewed_at ? 'Reviewed' : 'Not reviewed' }}</div>
                                     </td>

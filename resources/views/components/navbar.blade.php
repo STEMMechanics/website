@@ -66,6 +66,7 @@
             ? app(\App\Services\MediaDuplicateService::class)->attentionCount(app(\App\Services\ImagePerceptualHash::class))
             : 0;
         $unacknowledgedSmsReplyCount = $operationCounts['sms'];
+        $unseenSecurityCount = $isAdmin ? app(\App\Services\SecurityEventViews::class)->unseenCount(request()) : 0;
         $adminNavSections = $isAdmin ? [
                 [
                     'title' => 'Store',
@@ -123,7 +124,7 @@
                 'title' => 'Site & Server',
                 'items' => [
                     ['label' => 'Analytics', 'route' => route('admin.analytics.index'), 'icon' => 'fa-solid fa-chart-line', 'active' => ['admin.analytics.*']],
-                    ['label' => 'Audit Log', 'route' => route('admin.server.audit'), 'icon' => 'fa-solid fa-clipboard-list', 'active' => ['admin.server.audit*', 'admin.server.security.*']],
+                    ['label' => 'Audit Log', 'route' => route('admin.server.audit'), 'icon' => 'fa-solid fa-clipboard-list', 'active' => ['admin.server.audit*', 'admin.server.security.*'], 'badge' => $unseenSecurityCount, 'badge_title' => trans_choice('{1} :count unseen security alert|[2,*] :count unseen security alerts', $unseenSecurityCount)],
                     ['label' => 'Sent Emails', 'route' => route('admin.server.sent-emails'), 'icon' => 'fa-solid fa-envelope-circle-check', 'active' => ['admin.server.sent-emails*']],
                     ['label' => 'Sent SMS', 'route' => route('admin.server.sent-sms'), 'icon' => 'fa-solid fa-comment-sms', 'active' => ['admin.server.sent-sms*'], 'badge' => $unacknowledgedSmsReplyCount],
                     ['label' => 'Orphaned Files', 'route' => route('admin.server.orphans'), 'icon' => 'fa-solid fa-link-slash', 'active' => ['admin.server.orphans*']],

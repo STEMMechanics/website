@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireFreshSecurityMfa;
 use App\Models\SecurityEvent;
+use App\Services\SecurityEventViews;
 use App\Services\SecurityMonitor;
 use App\Support\ListPageSize;
 use Illuminate\Http\RedirectResponse;
@@ -14,9 +15,13 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SecurityEventsController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, SecurityEventViews $views): View
     {
+        $viewer = $views->viewer($request);
         $events = SecurityEvent::query()
+            ->when($viewer !== null, fn ($query) => $query->withExists([
+                'viewers as seen_by_viewer' => fn ($viewers) => $viewers->whereKey($viewer?->getKey()),
+            ]))
             ->when($request->boolean('unreviewed'), fn ($query) => $query->whereNull('reviewed_at'))
             ->when(in_array($request->input('severity'), ['info', 'warning', 'high'], true),
                 fn ($query) => $query->where('severity', $request->input('severity')))
@@ -24,12 +29,15 @@ class SecurityEventsController extends Controller
                 fn ($query) => $query->where('kind', $request->input('kind')))
             ->latest()->orderByDesc('id')->paginate(ListPageSize::resolve())->withQueryString();
 
-        return view('admin.server.security', ['events' => $events, 'event' => null]);
+        return view('admin.server.security', ['events' => $events, 'event' => null, 'showUnseen' => $viewer !== null]);
     }
 
-    public function show(SecurityEvent $event): View
+    public function show(Request $request, SecurityEvent $event, SecurityEventViews $views): Response
     {
-        return view('admin.server.security', ['events' => null, 'event' => $event]);
+        $views->recordDetailView($request, $event);
+
+        return response()->view('admin.server.security', ['events' => null, 'event' => $event])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function review(Request $request, SecurityEvent $event): RedirectResponse
