@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireFreshSecurityMfa;
 use App\Models\SecurityEvent;
 use App\Services\SecurityMonitor;
+use App\Support\ListPageSize;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -21,7 +22,7 @@ class SecurityEventsController extends Controller
                 fn ($query) => $query->where('severity', $request->input('severity')))
             ->when(in_array($request->input('kind'), array_keys(SecurityEvent::LABELS), true),
                 fn ($query) => $query->where('kind', $request->input('kind')))
-            ->latest()->orderByDesc('id')->paginate(30)->withQueryString();
+            ->latest()->orderByDesc('id')->paginate(ListPageSize::resolve())->withQueryString();
 
         return view('admin.server.security', ['events' => $events, 'event' => null]);
     }

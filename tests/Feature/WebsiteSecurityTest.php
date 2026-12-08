@@ -106,6 +106,42 @@ class WebsiteSecurityTest extends TestCase
         $this->actingAs($admin)->post(route('admin.server.security.release', $event))->assertStatus(409);
     }
 
+    public function test_security_uses_the_audit_mast_tabs_and_standard_filtered_listing(): void
+    {
+        $event = SecurityEvent::create([
+            'kind' => 'admin_granted', 'severity' => 'high', 'outcome' => 'allowed',
+        ]);
+        SecurityEvent::create([
+            'kind' => 'admin_login', 'severity' => 'info', 'outcome' => 'allowed',
+        ]);
+
+        $this->actingAs($this->admin());
+        foreach ([
+            'admin.server.audit' => [[], 'Audit Log'],
+            'admin.server.security.index' => [['severity' => 'high', 'per_page' => 10], 'Website Security'],
+            'admin.server.security.show' => [[$event], 'Website Security'],
+        ] as $name => [$parameters, $activeTab]) {
+            $response = $this->get(route($name, $parameters))->assertOk();
+            $document = new \DOMDocument;
+            @$document->loadHTML($response->getContent());
+            $xpath = new \DOMXPath($document);
+            $tabs = '//div[contains(concat(" ", normalize-space(@class), " "), " sm-mast-tabs ")]';
+            $this->assertSame(2, (int) $xpath->evaluate('count('.$tabs.'//a)'));
+            $this->assertSame($activeTab, $xpath->evaluate('normalize-space('.$tabs.'//a[@aria-current="page"])'));
+
+            if ($name === 'admin.server.security.index') {
+                $response->assertSee('Website security events')
+                    ->assertSee('Administrator access granted')
+                    ->assertDontSee('Administrator signed in</a>', false);
+                $this->assertSame(10, $response->viewData('events')->perPage());
+                $this->assertSame(1, $response->viewData('events')->total());
+            }
+            if ($name === 'admin.server.security.show') {
+                $response->assertSee('Event details')->assertSee('Mark reviewed');
+            }
+        }
+    }
+
     private function triggerCooldown(User $user): void
     {
         for ($attempt = 0; $attempt < 5; $attempt++) {
