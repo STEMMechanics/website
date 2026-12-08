@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Quote;
 use App\Models\Reminder;
+use App\Models\SecurityEvent;
 use App\Models\StoreOrder;
 use App\Models\Ticket;
 use App\Models\Workshop;
@@ -88,6 +89,8 @@ class WeeklyWorkplanService
         $squareReview = app(SquarePaymentReview::class);
         $squarePaymentsToReview = $squareReview->count();
         $squarePaymentReviewUrl = $squareReview->url();
+        $websiteSecurityWarnings = SecurityEvent::query()->where('severity', 'warning')
+            ->where('created_at', '>=', now()->subDays(7))->count();
         $newsletter = $this->newsletterPreview();
         $stats = [
             'page_views' => AnalyticsEvent::query()->where('event_type', AnalyticsEvent::TYPE_PAGE_VIEW)->whereBetween('created_at', [$lastStart, $lastEnd])->count(),
@@ -110,7 +113,7 @@ class WeeklyWorkplanService
             $key => $this->percentageChange((int) $stats[$key], $previous),
         ])->all();
 
-        return compact('weekStart', 'weekEnd', 'scheduledInvoices', 'dueInvoices', 'workshops', 'reminders', 'quotes', 'orders', 'interests', 'overdue', 'dashboardEnquiries', 'openEnquiries', 'pendingTransfers', 'squarePaymentsToReview', 'squarePaymentReviewUrl', 'newsletter', 'lowStock') + [
+        return compact('weekStart', 'weekEnd', 'scheduledInvoices', 'dueInvoices', 'workshops', 'reminders', 'quotes', 'orders', 'interests', 'overdue', 'dashboardEnquiries', 'openEnquiries', 'pendingTransfers', 'squarePaymentsToReview', 'squarePaymentReviewUrl', 'websiteSecurityWarnings', 'newsletter', 'lowStock') + [
             'stats' => $stats,
             'websiteChanges' => $websiteChanges,
         ];

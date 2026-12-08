@@ -3,9 +3,11 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Services\SecurityMonitor;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 class Admin
@@ -13,7 +15,7 @@ class Admin
     /**
      * Handle an incoming request.
      *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+     * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -25,6 +27,9 @@ class Admin
                 return $next($request);
             }
 
+            if (Cache::add('security-admin-denied:'.$user->id, true, 60)) {
+                app(SecurityMonitor::class)->record($request, 'permission_denied', 'denied', 'warning');
+            }
             abort(403, 'Forbidden');
         }
 
