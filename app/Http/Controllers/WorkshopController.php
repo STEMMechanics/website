@@ -25,6 +25,7 @@ use App\Models\WorkshopCategory;
 use App\Models\WorkshopInterest;
 use App\Services\AdminWorkshopTicketService;
 use App\Services\DocumentNumberService;
+use App\Services\Finance\GstRate;
 use App\Services\Finance\PricingVersion;
 use App\Services\ManualWorkshopTicketEmailService;
 use App\Services\MediaImageEditor;
@@ -3290,6 +3291,8 @@ class WorkshopController extends Controller
             ->orderBy('id')
             ->get();
 
+        request()->attributes->set('security_export_count', $currentTickets->count());
+
         return DomPdf::loadView('pdf.workshop-ticket-roll', [
             'workshop' => $workshop->loadMissing('location'),
             'currentTickets' => $currentTickets,
@@ -3526,6 +3529,7 @@ class WorkshopController extends Controller
     public function admin_attendance_csv(Workshop $workshop)
     {
         $rows = $this->buildAttendanceExportRows($workshop);
+        request()->attributes->set('security_export_count', count($rows));
 
         $filename = $this->workshopExportFilename($workshop, 'Attendance', 'csv');
 
@@ -3576,6 +3580,7 @@ class WorkshopController extends Controller
         }
 
         $rows = $this->buildAttendanceExportRows($workshop);
+        request()->attributes->set('security_export_count', count($rows));
 
         return DomPdf::loadView('pdf.workshop-attendance-sheet', [
             'workshop' => $workshop->loadMissing('location'),
@@ -4752,7 +4757,7 @@ class WorkshopController extends Controller
         $quantityBase = $invoiceLine ? max(1, (int) round(abs((float) $invoiceLine->quantity))) : $ticketCount;
         $lineTotalEx = $invoiceLine ? (float) $invoiceLine->line_total_ex_tax : round(((float) $invoice->subtotal_amount) / max(1, $ticketCount), 2);
         $lineTotalInc = $invoiceLine ? (float) $invoiceLine->line_total_inc_tax : round(((float) $invoice->total_amount) / max(1, $ticketCount), 2);
-        $taxRate = $invoiceLine ? (float) $invoiceLine->tax_rate : \App\Services\Finance\GstRate::forDate($ticket->created_at);
+        $taxRate = $invoiceLine ? (float) $invoiceLine->tax_rate : GstRate::forDate($ticket->created_at);
         $description = ($invoiceLine?->description) ?: (($ticket->workshop->title ?? 'Workshop').' - Ticket waived');
 
         $unitEx = round($lineTotalEx / max(1, $quantityBase), 2);

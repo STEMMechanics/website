@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\RequireFreshSecurityMfa;
 use App\Models\Invoice;
 use App\Models\Organisation;
 use App\Models\Payment;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\SecurityMonitor;
+use App\Services\SiteListControls;
 use App\Services\UserMergeService;
+use App\Support\ListPageSize;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,9 +34,13 @@ class UserController extends Controller
         $request->query->remove('show_ghost');
         $showGhostUsers = $accountState !== 'verified';
         $query = User::query();
-        app(\App\Services\SiteListControls::class)->capturePresetCounts($query);
-        if ($accountState === 'verified') $query->whereNotNull('email_verified_at');
-        if ($accountState === 'ghost') $query->whereNull('email_verified_at')->whereNull('anonymized_at');
+        app(SiteListControls::class)->capturePresetCounts($query);
+        if ($accountState === 'verified') {
+            $query->whereNotNull('email_verified_at');
+        }
+        if ($accountState === 'ghost') {
+            $query->whereNull('email_verified_at')->whereNull('anonymized_at');
+        }
 
         if ($request->has('search')) {
             $search = trim((string) $request->search);
@@ -60,7 +68,7 @@ class UserController extends Controller
             ->withCount('media')
             ->withSum('media', 'size')
             ->orderBy('created_at', 'desc')
-            ->tap(fn ($listingQuery) => app(\App\Services\SiteListControls::class)->apply($listingQuery))->paginate(\App\Support\ListPageSize::resolve(25))
+            ->tap(fn ($listingQuery) => app(SiteListControls::class)->apply($listingQuery))->paginate(ListPageSize::resolve(25))
             ->onEachSide(1);
 
         $users->getCollection()->transform(function (User $listedUser): User {
@@ -137,6 +145,11 @@ class UserController extends Controller
             'billing_state.required' => __('validation.custom_messages.billing_state_required'),
         ]);
 
+        $isAdminGrant = in_array('admin', $this->parseGroupSlugs((string) ($validated['groups'] ?? '')), true);
+        if ($isAdminGrant && ($challenge = RequireFreshSecurityMfa::challenge($request, route('admin.user.create', absolute: false))) !== null) {
+            return $challenge;
+        }
+
         $payload = $this->userPayloadFromValidated($validated);
         $email = trim((string) ($payload['email'] ?? ''));
         $payload['email_verified_at'] = $email !== '' ? now() : null;
@@ -145,6 +158,10 @@ class UserController extends Controller
         $user = User::create($payload);
         $user->syncPrimaryOrganisationByName((string) ($validated['organisation_name'] ?? ''));
         $this->syncGroups($user, (string) ($validated['groups'] ?? ''));
+
+        if ($isAdminGrant) {
+            app(SecurityMonitor::class)->record($request, 'admin_granted', 'allowed', 'high', $user);
+        }
 
         session()->flash('message', 'User has been created');
         session()->flash('message-title', 'User created');
@@ -194,7 +211,7 @@ class UserController extends Controller
             ->withSum('refunds as refunded_amount_sum', 'total_amount')
             ->orderByDesc('received_on')
             ->orderByDesc('created_at')
-            ->tap(fn ($listingQuery) => app(\App\Services\SiteListControls::class)->apply($listingQuery))->paginate(\App\Support\ListPageSize::resolve(25))
+            ->tap(fn ($listingQuery) => app(SiteListControls::class)->apply($listingQuery))->paginate(ListPageSize::resolve(25))
             ->onEachSide(1);
 
         $payments->getCollection()->transform(function (Payment $payment): Payment {
@@ -266,6 +283,12 @@ class UserController extends Controller
             'billing_state.required' => __('validation.custom_messages.billing_state_required'),
         ]);
 
+        $wasAdmin = $user->isAdmin();
+        $willBeAdmin = in_array('admin', $this->parseGroupSlugs((string) ($validated['groups'] ?? '')), true);
+        if ($wasAdmin !== $willBeAdmin && ($challenge = RequireFreshSecurityMfa::challenge($request, route('admin.user.edit', $user, absolute: false))) !== null) {
+            return $challenge;
+        }
+
         $payload = $this->userPayloadFromValidated($validated);
         if ((bool) ($payload['use_organisation_billing_address'] ?? false)) {
             foreach (['billing_address', 'billing_address2', 'billing_city', 'billing_postcode', 'billing_country', 'billing_state'] as $field) {
@@ -281,7 +304,9 @@ class UserController extends Controller
         $payload['email_verified_at'] = $email !== '' ? now() : null;
         $payload['subscribed'] = ($request->input('subscribed') === 'on');
 
-        if ($user->isAdmin()) $payload['dashboard_email_opt_in'] = $request->boolean('dashboard_email_opt_in');
+        if ($user->isAdmin()) {
+            $payload['dashboard_email_opt_in'] = $request->boolean('dashboard_email_opt_in');
+        }
         if ($request->boolean('organisation_access_submitted')) {
             $organisationIds = array_values(array_map('strval', $validated['organisation_ids'] ?? []));
             $managerIds = array_values(array_map('strval', $validated['organisation_manager_ids'] ?? []));
@@ -318,6 +343,10 @@ class UserController extends Controller
             $this->syncGroups($user, (string) ($validated['groups'] ?? ''));
         });
 
+        if ($wasAdmin !== $willBeAdmin) {
+            app(SecurityMonitor::class)->record($request, $willBeAdmin ? 'admin_granted' : 'admin_removed', 'allowed', 'high', $user);
+        }
+
         session()->flash('message', 'User details have been updated');
         session()->flash('message-title', 'Details updated');
         session()->flash('message-type', 'success');
@@ -328,8 +357,8 @@ class UserController extends Controller
     /**
      * Synchronize the organisation memberships and manager roles shown on the admin user profile.
      *
-     * @param array<int, string> $organisationIds
-     * @param array<int, string> $managerIds
+     * @param  array<int, string>  $organisationIds
+     * @param  array<int, string>  $managerIds
      */
     private function syncOrganisationAccess(User $user, array $organisationIds, array $managerIds): void
     {
@@ -372,8 +401,7 @@ class UserController extends Controller
                 continue;
             }
 
-            $hasAnotherManager = $membershipRows->contains(fn ($row): bool =>
-                (string) $row->organisation_id === $organisationId
+            $hasAnotherManager = $membershipRows->contains(fn ($row): bool => (string) $row->organisation_id === $organisationId
                 && (string) $row->user_id !== (string) $user->id
                 && $row->role === 'contact'
             );
@@ -424,8 +452,17 @@ class UserController extends Controller
             ]);
         }
 
+        $movesAdminAccess = $user->isAdmin();
+        $grantsAdminAccess = $movesAdminAccess && ! $destination->isAdmin();
+        if ($movesAdminAccess && ($challenge = RequireFreshSecurityMfa::challenge($request, route('admin.user.edit', $user, absolute: false))) !== null) {
+            return $challenge;
+        }
+
         $sourceLabel = $user->getName();
         $mergeService->merge($user, $destination);
+        if ($grantsAdminAccess) {
+            app(SecurityMonitor::class)->record($request, 'admin_granted', 'allowed', 'high', $destination);
+        }
 
         return redirect()->route('admin.user.edit', $destination)
             ->with('message', $sourceLabel.' has been merged into this account.')
@@ -605,15 +642,21 @@ class UserController extends Controller
         return $email !== '' ? $email : null;
     }
 
-    private function syncGroups(User $user, string $raw): void
+    /** @return list<string> */
+    private function parseGroupSlugs(string $raw): array
     {
-        $slugs = collect(preg_split('/[\s,]+/', $raw) ?: [])
+        return collect(preg_split('/[\s,]+/', $raw) ?: [])
             ->map(fn ($value) => UserGroup::normalizeSlug((string) $value))
             ->filter(fn ($slug) => $slug !== '')
             ->unique()
             ->values()
             ->all();
 
+    }
+
+    private function syncGroups(User $user, string $raw): void
+    {
+        $slugs = $this->parseGroupSlugs($raw);
         $user->groups()->whereNotIn('slug', $slugs)->delete();
 
         foreach ($slugs as $slug) {

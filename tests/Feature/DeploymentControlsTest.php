@@ -22,6 +22,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\Str;
 use Illuminate\Support\ViewErrorBag;
 use Tests\TestCase;
@@ -67,7 +68,7 @@ class DeploymentControlsTest extends TestCase
     {
         config(['security.indexable' => false]);
         $this->get('/')->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
-            ->assertHeader('Content-Security-Policy-Report-Only', "script-src 'self' 'nonce-".\Illuminate\Support\Facades\Vite::cspNonce()."' 'strict-dynamic'; object-src 'none'; base-uri 'self'; report-uri /security/csp-reports");
+            ->assertHeader('Content-Security-Policy-Report-Only', "script-src 'self' 'nonce-".Vite::cspNonce()."' 'strict-dynamic'; object-src 'none'; base-uri 'self'; report-uri /security/csp-reports");
         $this->postJson('/security/csp-reports', ['csp-report' => ['blocked-uri' => 'https://secret.example?token=private', 'effective-directive' => 'script-src-elem']])->assertNoContent();
     }
 
@@ -259,7 +260,7 @@ class DeploymentControlsTest extends TestCase
         UserGroup::query()->create(['user_id' => $admin->id, 'slug' => 'admin']);
         $this->actingAs($admin);
 
-        for ($attempt = 0; $attempt < 6; $attempt++) {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
             $this->post(route('security.mfa.verify'), ['code' => 'invalid'])->assertSessionHasErrors('code');
         }
         $this->post(route('security.mfa.verify'), ['code' => 'invalid'])->assertStatus(429)->assertHeader('Retry-After');

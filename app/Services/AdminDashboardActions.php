@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Invoice;
+use App\Models\SecurityEvent;
 use App\Models\StoreOrder;
 use App\Models\Ticket;
 use App\Models\Workshop;
@@ -18,6 +19,16 @@ class AdminDashboardActions
         $now = now();
         $challengeActionKey = 'stemcraft-challenge:'.$now->format('Y-m');
         $dynamic = [];
+        $securityCount = SecurityEvent::query()->where('severity', 'high')->whereNull('reviewed_at')->count();
+        if ($securityCount > 0) {
+            $dynamic[] = $this->card(
+                'Review website security',
+                $securityCount.' high-priority security '.($securityCount === 1 ? 'event needs' : 'events need').' review.',
+                route('admin.server.security.index', ['severity' => 'high', 'unreviewed' => 1]),
+                'fa-solid fa-shield-halved',
+                'amber',
+            );
+        }
         $squareReview = app(SquarePaymentReview::class);
         $squareReviewCount = $squareReview->count();
         if ($squareReviewCount > 0) {

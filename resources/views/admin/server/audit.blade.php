@@ -1,5 +1,6 @@
 <x-layout>
     <x-mast>Audit Log</x-mast>
+    <p class="p-4"><a class="link" href="{{ route('admin.server.security.index') }}">Website Security</a></p>
 
     <x-container>
         <x-ui.dynamic-list name="admin-server-audit">

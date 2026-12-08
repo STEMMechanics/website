@@ -10,8 +10,9 @@ use App\Models\OrganisationMembershipRequest;
 use App\Models\Token;
 use App\Models\User;
 use App\Providers\QRCodeProvider;
-use App\Services\OrganisationNameMatcher;
 use App\Services\OrganisationMembershipService;
+use App\Services\OrganisationNameMatcher;
+use App\Services\SecurityMonitor;
 use App\Support\RememberedDeviceManager;
 use App\Support\UserAnonymizer;
 use App\Support\WebsiteUrl;
@@ -342,6 +343,10 @@ class AccountController extends Controller
             $user->password = null;
             $user->save();
 
+            if ($user->isAdmin()) {
+                app(SecurityMonitor::class)->record($request, 'admin_password_changed', 'allowed', 'warning', $user);
+            }
+
             session()->flash('message', 'Password login has been removed.');
             session()->flash('message-title', 'Security updated');
             session()->flash('message-type', 'success');
@@ -355,6 +360,10 @@ class AccountController extends Controller
 
         $user->password = (string) $validated['password'];
         $user->save();
+
+        if ($user->isAdmin()) {
+            app(SecurityMonitor::class)->record($request, 'admin_password_changed', 'allowed', 'warning', $user);
+        }
 
         session()->flash('message', 'Password login has been updated.');
         session()->flash('message-title', 'Security updated');
@@ -520,6 +529,9 @@ class AccountController extends Controller
                 $request->session()->forget('tfa.enrolment_secret');
 
                 $codes = $user->generateBackupCodes();
+                if ($user->isAdmin()) {
+                    app(SecurityMonitor::class)->record($request, 'admin_mfa_changed', 'allowed', 'warning', $user);
+                }
 
                 return response()->json([
                     'success' => true,
@@ -545,6 +557,9 @@ class AccountController extends Controller
             $user->save();
 
             $user->backupCodes()->delete();
+            if ($user->isAdmin()) {
+                app(SecurityMonitor::class)->record($request, 'admin_mfa_changed', 'allowed', 'warning', $user);
+            }
 
             return response()->json([
                 'success' => true,
@@ -560,6 +575,9 @@ class AccountController extends Controller
 
         if ($user->tfa_secret !== null) {
             $codes = $user->generateBackupCodes();
+            if ($user->isAdmin()) {
+                app(SecurityMonitor::class)->record($request, 'admin_mfa_changed', 'allowed', 'warning', $user);
+            }
 
             return response()->json([
                 'success' => true,

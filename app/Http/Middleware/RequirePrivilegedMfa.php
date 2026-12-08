@@ -21,6 +21,7 @@ class RequirePrivilegedMfa
         $request->session()->put('privileged_mfa', [
             'fingerprint' => self::fingerprint($user),
             'expires' => now()->addHours(12)->timestamp,
+            'confirmed_at' => now()->timestamp,
         ]);
         app(RememberedDeviceManager::class)->refreshCurrentDeviceForUser($request, $user);
     }

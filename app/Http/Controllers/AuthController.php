@@ -12,6 +12,7 @@ use App\Mail\UserRegister;
 use App\Mail\UserWelcome;
 use App\Models\Token;
 use App\Models\User;
+use App\Services\SecurityMonitor;
 use App\Support\AltchaTrust;
 use App\Support\RememberedDeviceManager;
 use App\Support\SafeRedirect;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class AuthController extends Controller
 {
@@ -69,7 +71,7 @@ class AuthController extends Controller
     /**
      * Process the login form
      */
-    public function postLogin(Request $request): View|RedirectResponse
+    public function postLogin(Request $request): View|Response
     {
         $login = trim((string) $request->input('login', $request->input('email', '')));
         $rememberEmailProvided = $request->has('remember_email');
@@ -98,6 +100,11 @@ class AuthController extends Controller
         $request->validate($rules, [
             'login.required' => 'Email is required.',
         ]);
+        $security = app(SecurityMonitor::class);
+        $cooldown = $security->cooldown($request, $login, 'login');
+        if ($cooldown !== null) {
+            return $cooldown;
+        }
         if (array_key_exists('altcha', $rules)) {
             AltchaTrust::markVerified($request);
         }
@@ -141,6 +148,8 @@ class AuthController extends Controller
                     }
                 }
             }
+
+            $security->failure($request, $login, 'login', 'mfa_failed', $user);
 
             return view('auth.login-2fa', [
                 'login' => $login,
@@ -186,6 +195,8 @@ class AuthController extends Controller
                 }
             }
 
+            $security->failure($request, $login, 'login', 'mfa_failed', $user);
+
             return view('auth.login-2fa', [
                 'login' => $login,
                 'method' => 'backup',
@@ -212,6 +223,8 @@ class AuthController extends Controller
 
         if ($password !== '') {
             if (! $user || ! $user->canUsePasswordLogin() || ! Hash::check($password, (string) $user->password)) {
+                $security->failure($request, $login, 'login', 'password_failed', $user);
+
                 return $this->passwordPromptView(
                     $login,
                     config('security.generic_login') || ($user?->canUseEmailLogin() ?? false),
@@ -316,6 +329,9 @@ class AuthController extends Controller
             }
         }
 
+        if (Cache::add('security-invalid-link:'.hash_hmac('sha256', (string) request()->ip(), (string) config('app.key')), true, 60)) {
+            app(SecurityMonitor::class)->record(request(), 'login_link_failed', 'denied', 'warning');
+        }
         session()->flash('message', 'That token has expired or is invalid');
         session()->flash('message-title', 'Log in failed');
         session()->flash('message-type', 'danger');
@@ -356,8 +372,12 @@ class AuthController extends Controller
             }
         }
 
-        request()->session()->forget(['privileged_mfa', 'mfa_enrolment_identity', 'tfa.enrolment_secret']);
+        $knownDevice = $user->isAdmin() && $this->rememberedDeviceManager->hasPrivilegedVerification(request(), $user);
+        request()->session()->forget(['security_mfa_return', 'privileged_mfa', 'mfa_enrolment_identity', 'tfa.enrolment_secret']);
         Auth::login($user);
+        if ($user->isAdmin()) {
+            app(SecurityMonitor::class)->adminLogin(request(), $user, $knownDevice);
+        }
         request()->session()->regenerate();
         if ($identityVerified || $mfaVerified) {
             request()->session()->forget('auth.require_fresh_login');

@@ -2,6 +2,7 @@
 
 return [
     'admin_mfa_required' => env('ADMIN_MFA_REQUIRED', env('APP_ENV') !== 'testing'),
+    'sensitive_action_mfa' => env('SENSITIVE_ACTION_MFA', env('APP_ENV') === 'production'),
     'generic_login' => env('GENERIC_LOGIN', env('APP_ENV') !== 'testing'),
     'trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', ''))))),
     'trusted_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_HOSTS', parse_url(env('APP_URL', 'http://localhost'), PHP_URL_HOST) ?: 'localhost'))))),

@@ -6,8 +6,8 @@ use App\Models\Media;
 use App\Models\MediaDownload;
 use App\Models\User;
 use App\Models\Workshop;
-use App\Support\ListPageSize;
 use App\Services\WorkshopReportService;
+use App\Support\ListPageSize;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -51,6 +51,7 @@ class WorkshopReportController extends Controller
         $filters = $this->filters($request);
         $workshops = $this->reports->queryFor($user, $filters)->get();
         $workshops->each(fn (Workshop $workshop): Workshop => $this->reports->decorate($workshop, $user));
+        $request->attributes->set('security_export_count', $workshops->count());
 
         return response()->streamDownload(function () use ($workshops): void {
             $output = fopen('php://output', 'wb');
@@ -136,6 +137,8 @@ class WorkshopReportController extends Controller
 
             throw $exception;
         }
+
+        $request->attributes->set('security_export_count', $photoCount);
 
         return response()->download($zipPath, 'workshop-report-photos-'.now()->format('Y-m-d').'.zip', [
             'Cache-Control' => 'private, no-store',

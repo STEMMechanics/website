@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\SquareWebhookEvent;
+use App\Services\SecurityMonitor;
+use App\Services\SponsorshipWebhookService;
 use App\Services\SquareApiService;
 use App\Services\SquareWebhookSyncService;
-use App\Services\SponsorshipWebhookService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class SquareWebhookController extends Controller
@@ -18,8 +20,7 @@ class SquareWebhookController extends Controller
         SquareApiService $squareApi,
         SquareWebhookSyncService $syncService,
         SponsorshipWebhookService $sponsorshipWebhookService
-    ): JsonResponse
-    {
+    ): JsonResponse {
         if (! $squareApi->isEnabled()) {
             return response()->json(['ok' => false, 'message' => 'Square disabled'], 503);
         }
@@ -40,15 +41,9 @@ class SquareWebhookController extends Controller
         }
 
         if (! $isValidSignature) {
-            Log::warning('Square webhook signature validation failed.', [
-                'event_id' => (string) ($request->json('event_id') ?? ''),
-                'type' => (string) ($request->json('type') ?? ''),
-                'configured_webhook_url' => $configuredWebhookUrl,
-                'request_full_url' => $request->fullUrl(),
-                'candidate_urls' => $candidateUrls,
-                'signature_header_prefix' => substr($signature, 0, 16),
-                'payload_size' => strlen($payloadText),
-            ]);
+            if (Cache::add('security-square-signature-failed', true, 60)) {
+                app(SecurityMonitor::class)->record($request, 'square_signature_failed', 'blocked', 'warning');
+            }
 
             return response()->json(['ok' => false, 'message' => 'Invalid signature'], 401);
         }
@@ -68,11 +63,11 @@ class SquareWebhookController extends Controller
             }
             if (! $event) {
                 $event = SquareWebhookEvent::query()->create([
-                'event_id' => $eventId,
-                'event_type' => $eventType,
-                'payment_id' => null,
-                'payload' => $payload,
-                'processed_at' => null,
+                    'event_id' => $eventId,
+                    'event_type' => $eventType,
+                    'payment_id' => null,
+                    'payload' => $payload,
+                    'processed_at' => null,
                 ]);
             }
         } catch (UniqueConstraintViolationException) {
@@ -94,6 +89,7 @@ class SquareWebhookController extends Controller
                 'type' => $eventType,
                 'error' => $exception->getMessage(),
             ]);
+
             return response()->json(['ok' => false, 'message' => 'Webhook processing failed'], 500);
         }
 
