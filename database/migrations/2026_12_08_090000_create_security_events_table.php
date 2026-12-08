@@ -23,7 +23,8 @@ return new class extends Migration
             $table->uuid('released_by')->nullable();
             $table->timestamp('reviewed_at')->nullable();
             $table->uuid('reviewed_by')->nullable();
-            $table->timestamp('created_at')->index();
+            // Eloquent supplies this value; DATETIME avoids implicit TIMESTAMP defaults on MariaDB 10.6.
+            $table->dateTime('created_at')->index();
         });
     }
 
