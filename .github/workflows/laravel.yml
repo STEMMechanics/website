@@ -81,9 +81,9 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Test workshop photo editor
+      - name: Test workshop photo editor and media picker
         if: ${{ matrix.shard == 1 }}
-        run: node --test tests/Browser/workshop-photo-editor.test.cjs
+        run: node --test tests/Browser/workshop-photo-editor.test.cjs tests/Browser/media-picker-csp.test.cjs tests/Browser/media-picker-loader.test.cjs
 
       - name: Run migrations
         env:

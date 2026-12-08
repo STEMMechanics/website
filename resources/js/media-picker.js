@@ -663,7 +663,7 @@ const SMMediaPicker = {
         const store = Alpine.store('media');
 
         return `
-        <div class="flex flex-col h-full w-full" x-data="{showFileDrop: false}">
+        <div class="flex flex-col h-full w-full" x-data="smMediaPickerDrop">
             <template x-if="$store.media.error">
                 <div class="flex justify-center" role="alert">
                     <p class="relative bg-red-100 border border-red-400 text-red-700 py-2 pl-4 pr-8 text-xs rounded mb-4"><span x-text="$store.media.error"></span><i class="fa-solid fa-close text-red-900 hover:text-red-700 cursor-pointer absolute top-2 right-2" x-on:click="$store.media.error=null;"></i></p>
@@ -890,7 +890,7 @@ const SMMediaPicker = {
                 class="fixed flex top-0 left-0 w-full h-full z-10 bg-sky-800/95 text-white items-center p-4"
                 x-on:dragenter.prevent="showFileDrop = true"
                 x-on:dragover.prevent="showFileDrop = true"
-                x-on:drop.prevent="if ($store.media.uploading) { showFileDrop = false; return; } $SMMediaPicker.upload($event.dataTransfer.files); showFileDrop = false;"
+                x-on:drop.prevent="dropFiles($event)"
                 x-on:dragleave.prevent="showFileDrop = false">
                 <h2
                     class="pointer-events-none flex w-full h-full justify-center items-center text-lg font-bold border-dashed border">
@@ -1126,5 +1126,24 @@ const initializeMediaStore = () => {
     });
 };
 
-if (window.Alpine?.store) initializeMediaStore();
-else window.SM.whenAlpineReady(initializeMediaStore);
+const registerMediaPicker = () => {
+    initializeMediaStore();
+
+    Alpine.data('smMediaPickerDrop', () => ({
+        showFileDrop: false,
+
+        dropFiles(event) {
+            this.showFileDrop = false;
+
+            const store = Alpine.store('media');
+            const files = event.dataTransfer?.files;
+
+            if (store?.allow_uploads && !store.uploading && files?.length) {
+                SMMediaPicker.upload(files);
+            }
+        },
+    }));
+};
+
+if (window.Alpine?.store) registerMediaPicker();
+else window.SM.whenAlpineReady(registerMediaPicker);
