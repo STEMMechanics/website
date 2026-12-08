@@ -1,79 +1,118 @@
 <x-layout>
-    <x-mast>Website Security</x-mast>
-    <section class="mx-auto max-w-6xl space-y-5 px-4 py-6">
-        <nav class="flex gap-4" aria-label="Audit pages">
-            <a class="link" href="{{ route('admin.server.audit') }}">Audit Log</a>
-            <a class="link" aria-current="page" href="{{ route('admin.server.security.index') }}">Security</a>
-        </nav>
+    <x-admin.server.audit-mast :event="$event" />
+
+    <x-container>
         @if($event)
-            <a class="link" href="{{ route('admin.server.security.index') }}">All security events</a>
-            <div class="space-y-3 rounded border p-4">
-                <h2 class="text-lg font-semibold">{{ $event->label() }}</h2>
-                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                    <dt>Time</dt><dd>{{ $event->created_at->format('j M Y, g:i:s a T') }}</dd>
-                    <dt>Outcome</dt><dd>{{ ucfirst($event->outcome) }}</dd>
-                    <dt>Priority</dt><dd>{{ ucfirst($event->severity) }}</dd>
-                    <dt>Account ID</dt><dd>{{ $event->actor_id ?? 'Not signed in' }}</dd>
-                    @if($event->subject_id && $event->subject_id !== $event->actor_id)
-                        <dt>Affected account ID</dt><dd>{{ $event->subject_id }}</dd>
-                    @endif
-                    <dt>Action</dt><dd>{{ $event->route ?? 'Not recorded' }}</dd>
-                    @if($event->record_count !== null)
-                        <dt>Records</dt><dd>{{ number_format($event->record_count) }}</dd>
-                    @endif
-                    @if($event->blocked_until)
-                        <dt>Cooldown</dt><dd>{{ $event->released_at ? 'Lifted' : ($event->isBlocked() ? 'Active until '.$event->blocked_until->format('g:i:s a T') : 'Expired') }}</dd>
-                    @endif
-                    <dt>Review</dt><dd>{{ $event->reviewed_at ? 'Reviewed '.$event->reviewed_at->format('j M Y, g:i a T') : 'Not reviewed' }}</dd>
+            <div class="my-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+                <h2 class="mb-3 text-lg font-bold">Event details</h2>
+                @php
+                    $fields = [
+                        'Time' => $event->created_at->format('M j, Y g:i:s a T'),
+                        'Outcome' => ucfirst($event->outcome),
+                        'Account ID' => $event->actor_id ?? 'Not signed in',
+                        'Action' => $event->route ?? 'Not recorded',
+                        'Review' => $event->reviewed_at ? 'Reviewed '.$event->reviewed_at->format('M j, Y g:i a T') : 'Not reviewed',
+                    ];
+                    if ($event->subject_id && $event->subject_id !== $event->actor_id) {
+                        $fields['Affected account ID'] = $event->subject_id;
+                    }
+                    if ($event->record_count !== null) {
+                        $fields['Records'] = number_format($event->record_count);
+                    }
+                    if ($event->blocked_until) {
+                        $fields['Cooldown'] = $event->released_at ? 'Lifted' : ($event->isBlocked() ? 'Active until '.$event->blocked_until->format('g:i:s a T') : 'Expired');
+                    }
+                @endphp
+                <dl class="grid min-w-0 grid-cols-1 gap-x-8 gap-y-2 text-sm md:grid-cols-2">
+                    <div class="border-b border-gray-100 py-1">
+                        <dt class="inline font-semibold">Priority:</dt>
+                        <dd class="inline"><x-ui.badge :color="match($event->severity) { 'high' => 'danger', 'warning' => 'warning', default => 'gray' }">{{ ucfirst($event->severity) }}</x-ui.badge></dd>
+                    </div>
+                    @foreach($fields as $label => $value)
+                        <div class="min-w-0 wrap-break-word border-b border-gray-100 py-1">
+                            <dt class="inline font-semibold">{{ $label }}:</dt>
+                            <dd class="inline">{{ $value }}</dd>
+                        </div>
+                    @endforeach
                 </dl>
-                <div class="flex flex-wrap gap-3">
-                    @if(!$event->reviewed_at)
-                        <form method="POST" action="{{ route('admin.server.security.review', $event) }}">
-                            @csrf
-                            <x-ui.button type="submit" color="outline">Mark reviewed</x-ui.button>
-                        </form>
-                    @endif
-                    @if($event->isBlocked())
-                        <form method="POST" action="{{ route('admin.server.security.release', $event) }}">
-                            @csrf
-                            <x-ui.button type="submit" color="outline">Lift cooldown</x-ui.button>
-                        </form>
-                    @endif
-                </div>
+                @if(!$event->reviewed_at || $event->isBlocked())
+                    <div class="mt-4 flex flex-wrap justify-end gap-3">
+                        @if(!$event->reviewed_at)
+                            <form method="POST" action="{{ route('admin.server.security.review', $event) }}">
+                                @csrf
+                                <x-ui.button type="submit" color="outline">Mark reviewed</x-ui.button>
+                            </form>
+                        @endif
+                        @if($event->isBlocked())
+                            <form method="POST" action="{{ route('admin.server.security.release', $event) }}">
+                                @csrf
+                                <x-ui.button type="submit" color="outline">Lift cooldown</x-ui.button>
+                            </form>
+                        @endif
+                    </div>
+                @endif
             </div>
         @else
-            <p class="text-sm">Review unusual sign-ins, blocked attempts and sensitive downloads. A served download is not proof that it was saved or stolen.</p>
-            <form method="GET" class="flex flex-wrap items-end gap-4">
-                <label>Priority
-                    <select name="severity">
-                        <option value="">All</option>
+            <x-ui.dynamic-list name="admin-server-security">
+                <form method="GET" action="{{ route('admin.server.security.index') }}" data-dynamic-form class="my-4 flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+                    <input type="hidden" name="per_page" value="{{ $events->perPage() }}">
+                    <x-ui.select name="severity" label="Priority" class="mb-0 w-full sm:w-40">
+                        <option value="">All priorities</option>
                         @foreach(['high', 'warning', 'info'] as $severity)
                             <option value="{{ $severity }}" @selected(request('severity') === $severity)>{{ ucfirst($severity) }}</option>
                         @endforeach
-                    </select>
-                </label>
-                <label>Event
-                    <select name="kind">
-                        <option value="">All</option>
+                    </x-ui.select>
+                    <x-ui.select name="kind" label="Event" class="mb-0 w-full min-w-0 sm:max-w-xs sm:flex-1">
+                        <option value="">All events</option>
                         @foreach(\App\Models\SecurityEvent::LABELS as $kind => $label)
                             <option value="{{ $kind }}" @selected(request('kind') === $kind)>{{ $label }}</option>
                         @endforeach
-                    </select>
-                </label>
-                <label><input type="checkbox" name="unreviewed" value="1" @checked(request()->boolean('unreviewed'))> Unreviewed only</label>
-                <x-ui.button type="submit" color="outline">Filter</x-ui.button>
-            </form>
-            <ul class="divide-y rounded border">
-                @forelse($events as $row)
-                    <li class="flex flex-wrap items-center justify-between gap-2 p-3">
-                        <a class="link" href="{{ route('admin.server.security.show', $row) }}">{{ $row->label() }}</a>
-                        <span class="text-sm">{{ ucfirst($row->severity) }} · {{ ucfirst($row->outcome) }} · {{ $row->created_at->format('j M Y, g:i a T') }}{{ $row->reviewed_at ? ' · Reviewed' : '' }}</span>
-                    </li>
-                @empty
-                    <li class="p-3">No security events match these filters.</li>
-                @endforelse
-            </ul>
-            {{ $events->links() }}
+                    </x-ui.select>
+                    <div class="self-center sm:self-end sm:pb-2">
+                        <x-ui.checkbox name="unreviewed" value="1" label="Unreviewed only" :checked="request()->boolean('unreviewed')" no-wrapper small />
+                    </div>
+                    <div class="flex w-full gap-2 sm:ml-auto sm:w-auto">
+                        <x-ui.button type="submit" color="primary">Filter</x-ui.button>
+                        @if(request()->filled('severity') || request()->filled('kind') || request()->boolean('unreviewed'))
+                            <x-ui.button :href="route('admin.server.security.index')" color="outline" data-dynamic-link>Clear</x-ui.button>
+                        @endif
+                    </div>
+                </form>
+
+                @if($events->total() === 0)
+                    <x-none-found item="security events" message="No security events match these filters." />
+                @else
+                    <x-ui.table variant="listing" caption="Website security events">
+                        <x-slot:header>
+                            <x-ui.list-heading label="Event" />
+                            <x-ui.list-heading label="Priority" />
+                            <x-ui.list-heading label="When" />
+                            <x-ui.list-heading class="hidden md:table-cell" label="Outcome" />
+                            <x-ui.list-heading class="hidden lg:table-cell" label="Review" />
+                        </x-slot:header>
+                        <x-slot:body>
+                            @foreach($events as $row)
+                                <tr>
+                                    <td>
+                                        <a class="font-semibold text-primary-color hover:underline" href="{{ route('admin.server.security.show', $row) }}">{{ $row->label() }}</a>
+                                        <div class="text-xs text-gray-500 md:hidden">{{ ucfirst($row->outcome) }}</div>
+                                        <div class="text-xs text-gray-500 lg:hidden">{{ $row->reviewed_at ? 'Reviewed' : 'Not reviewed' }}</div>
+                                    </td>
+                                    <td><x-ui.badge :color="match($row->severity) { 'high' => 'danger', 'warning' => 'warning', default => 'gray' }">{{ ucfirst($row->severity) }}</x-ui.badge></td>
+                                    <td class="whitespace-nowrap">
+                                        <x-ui.date-time>{{ $row->created_at->format('M j, Y') }}</x-ui.date-time><br>
+                                        <x-ui.date-time>{{ $row->created_at->format('g:i a') }}</x-ui.date-time>
+                                    </td>
+                                    <td class="hidden md:table-cell">{{ ucfirst($row->outcome) }}</td>
+                                    <td class="hidden lg:table-cell">{{ $row->reviewed_at ? 'Reviewed' : 'Not reviewed' }}</td>
+                                </tr>
+                            @endforeach
+                        </x-slot:body>
+                    </x-ui.table>
+                    <x-ui.list-pagination :paginator="$events" label="events" />
+                @endif
+                <p class="my-4 text-xs text-gray-500">A served download is not proof that it was saved or stolen.</p>
+            </x-ui.dynamic-list>
         @endif
-    </section>
+    </x-container>
 </x-layout>
