@@ -127,7 +127,7 @@ class WebsiteSecurityTest extends TestCase
             $xpath = new \DOMXPath($document);
             $tabs = '//div[contains(concat(" ", normalize-space(@class), " "), " sm-mast-tabs ")]';
             $this->assertSame(2, (int) $xpath->evaluate('count('.$tabs.'//a)'));
-            $this->assertSame($activeTab, $xpath->evaluate('normalize-space('.$tabs.'//a[@aria-current="page"])'));
+            $this->assertSame($activeTab, $xpath->evaluate('normalize-space('.$tabs.'//a[@aria-current="page"]/span/span[1])'));
 
             if ($name === 'admin.server.security.index') {
                 $response->assertSee('Website security events')
@@ -142,8 +142,47 @@ class WebsiteSecurityTest extends TestCase
         }
     }
 
+    public function test_high_priority_badges_are_cleared_per_admin_only_on_a_detail_view(): void
+    {
+        $this->withoutVite();
+        $first = $this->admin();
+        $second = $this->admin();
+        $event = SecurityEvent::create(['kind' => 'admin_granted', 'severity' => 'high', 'outcome' => 'allowed']);
+        $other = SecurityEvent::create(['kind' => 'admin_new_device', 'severity' => 'high', 'outcome' => 'allowed']);
+        $warning = SecurityEvent::create(['kind' => 'square_signature_failed', 'severity' => 'warning', 'outcome' => 'denied']);
+        $index = route('admin.server.security.index');
+        $details = route('admin.server.security.show', $event);
+
+        $this->actingAs($first)->get(route('admin.server.audit'))->assertOk()
+            ->assertSee('aria-label="2 unseen security alerts"', false);
+        $list = $this->get($index)->assertOk()->assertSee('title="2 unseen security alerts"', false);
+        $this->assertSame(2, substr_count($list->getContent(), 'data-security-unseen'));
+        $this->head($details)->assertOk();
+        $this->get($details, ['Sec-Purpose' => 'prefetch'])->assertOk();
+        $this->get(route('admin.server.security.show', $warning))->assertOk();
+        $this->assertDatabaseCount('security_event_views', 0);
+
+        $this->get($details)->assertOk()->assertSee('Mark reviewed')
+            ->assertSee('aria-label="1 unseen security alert"', false);
+        $this->get($details)->assertOk();
+        $this->assertDatabaseCount('security_event_views', 1);
+        $this->assertDatabaseHas('security_event_views', ['user_id' => $first->id, 'security_event_id' => $event->id]);
+        $this->assertNull($event->refresh()->reviewed_at);
+        $list = $this->get($index)->assertOk()->assertSee('title="1 unseen security alert"', false);
+        $this->assertSame(1, substr_count($list->getContent(), 'data-security-unseen'));
+
+        $list = $this->actingAs($second)->get($index)->assertOk();
+        $this->assertSame(2, substr_count($list->getContent(), 'data-security-unseen'));
+        $this->get(route('admin.server.security.show', $other))->assertOk();
+        $this->get($details)->assertOk()->assertDontSee('aria-label="1 unseen security alert"', false);
+        $this->get($index)->assertOk()->assertDontSee('data-security-unseen', false);
+        $this->assertDatabaseCount('security_event_views', 3);
+        $this->assertNull($other->refresh()->reviewed_at);
+    }
+
     private function triggerCooldown(User $user): void
     {
+        $this->freezeSecond();
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $this->post(route('login.store'), ['login' => $user->email, 'password' => 'invalid-password'])->assertOk();
         }

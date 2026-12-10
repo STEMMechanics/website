@@ -4,9 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
 /**
+ * @property bool|null $seen_by_viewer
  * @property Carbon|null $blocked_until
  * @property Carbon|null $released_at
  * @property Carbon|null $reviewed_at
@@ -46,6 +48,12 @@ class SecurityEvent extends Model
         return [
             'blocked_until' => 'datetime', 'released_at' => 'datetime', 'reviewed_at' => 'datetime',
         ];
+    }
+
+    /** @return BelongsToMany<User, $this> */
+    public function viewers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'security_event_views');
     }
 
     public function label(): string
