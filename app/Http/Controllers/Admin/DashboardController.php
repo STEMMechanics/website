@@ -18,7 +18,7 @@ class DashboardController extends Controller
     public function index(Request $request, WeeklyWorkplanService $workplans, AdminDashboardActions $actions): View
     {
         return view('admin.dashboard.index', app(DashboardSnapshot::class)->get((string) $request->query('period', 'overview')) + [
-            'workplan' => $workplans->build(),
+            'workplan' => $workplans->build(hideAdminInterests: true),
             'allocationTasks' => app(WorkshopAllocation::class)->attention(),
             'actionCards' => $actions->build((string) $request->user()->getAuthIdentifier()),
         ]);

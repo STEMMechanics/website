@@ -280,6 +280,61 @@ class WeeklyWorkplanAutomationTest extends TestCase
             ->assertDontSee('past@example.com');
     }
 
+    public function test_dashboard_hides_admin_workshop_interests_without_removing_them(): void
+    {
+        $admin = User::factory()->create(['email' => 'creator-interest@example.com']);
+        $otherAdmin = User::factory()->create(['email' => 'other-admin-interest@example.com']);
+        foreach ([$admin, $otherAdmin] as $staffMember) {
+            UserGroup::factory()->create(['user_id' => $staffMember->id, 'slug' => 'admin']);
+        }
+        $location = Location::factory()->create();
+        $media = Media::query()->create([
+            'name' => 'dashboard-interest.png',
+            'title' => 'Dashboard interest',
+            'hash' => str_repeat('a', 64),
+            'mime_type' => 'image/png',
+            'size' => 1024,
+            'user_id' => $admin->id,
+        ]);
+        $attributes = [
+            'starts_at' => now()->addDays(3),
+            'ends_at' => now()->addDays(3)->addHour(),
+            'hero_media_name' => $media->name,
+            'status' => 'open',
+            'registration' => 'interest',
+            'location_id' => $location->id,
+            'user_id' => $admin->id,
+        ];
+        $workshop = Workshop::factory()->create($attributes);
+        Workshop::factory()->create($attributes);
+        $workshop->interests()->create([
+            'user_id' => $otherAdmin->id,
+            'name' => 'Another Admin',
+            'email' => $otherAdmin->email,
+            'phone' => '',
+        ]);
+        $this->post(route('workshop.interest', $workshop), [
+            'interest_name' => 'Interested Guest',
+            'interest_email' => 'guest-interest@example.com',
+        ])->assertRedirect(route('workshop.show', $workshop));
+
+        $this->actingAs($admin)->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('guest-interest@example.com')
+            ->assertDontSee('mailto:creator-interest@example.com')
+            ->assertDontSee('other-admin-interest@example.com')
+            ->assertViewHas('workplan', function (array $workplan) use ($workshop): bool {
+                $groups = $workplan['interests'];
+
+                return $groups->count() === 1
+                    && $groups->first()['workshop']->is($workshop)
+                    && $groups->first()['interests']->pluck('email')->all() === ['guest-interest@example.com'];
+            });
+
+        $this->assertCount(3, $workshop->interests()->get());
+        $this->assertCount(2, app(WeeklyWorkplanService::class)->build()['interests']);
+    }
+
     public function test_admin_can_open_a_workplan_pdf_inline(): void
     {
         $admin = User::factory()->create(['email' => 'reviewer@example.com']);

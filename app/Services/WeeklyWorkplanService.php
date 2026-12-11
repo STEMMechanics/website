@@ -21,7 +21,7 @@ use Illuminate\Support\Collection;
 
 class WeeklyWorkplanService
 {
-    public function build(): array
+    public function build(bool $hideAdminInterests = false): array
     {
         $weekStart = today();
         $weekEnd = today()->addWeek()->endOfWeek(Carbon::SATURDAY);
@@ -56,6 +56,10 @@ class WeeklyWorkplanService
         })->with(['user', 'items'])->orderBy('created_at')->get();
         $lowStock = $this->lowStock();
         $interests = WorkshopInterest::query()
+            ->when($hideAdminInterests, fn ($query) => $query->whereDoesntHave(
+                'user.groups',
+                fn ($groups) => $groups->where('slug', 'admin'),
+            ))
             ->where('created_at', '>=', now()->subDays(30))
             ->whereHas('workshop', fn ($query) => $query
                 ->where('status', 'open')
