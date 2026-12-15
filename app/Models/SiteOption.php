@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\AnalyticsIpFilter;
 use App\Services\ExternalBackupService;
 use App\Support\HomeHero;
+use App\Support\NewsletterSending;
 use App\Support\RequestMemo;
 use App\Support\StemcraftFaqs;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -61,6 +62,11 @@ class SiteOption extends Model
             'app.notice' => [
                 'value' => '',
                 'description' => 'Optional notice bar shown across the site.',
+            ],
+            NewsletterSending::ENABLED_OPTION => [
+                'value' => '1',
+                'description' => 'Allow scheduled, manual and test newsletters. Turning this off also skips queued newsletters but does not affect receipts, booking emails or subscriptions.',
+                'input_type' => 'boolean',
             ],
             'newsletter.send-day' => [
                 'value' => '3',

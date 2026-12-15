@@ -154,7 +154,11 @@
                         <i class="fa-regular fa-envelope mt-0.5 w-4 text-indigo-600"></i>
                         <span class="min-w-0 flex-1">
                             <span class="block font-semibold text-gray-900">Subject: {{ $workplan['newsletter']['subject'] }}</span>
-                            <span class="text-xs text-gray-500">Sends {{ $workplan['newsletter']['sendAt']->format('D j M, g:ia') }} · {{ $workplan['newsletter']['heading'] }}</span>
+                            @if($workplan['newsletter']['sendingEnabled'])
+                                <span class="text-xs text-gray-500">Sends {{ $workplan['newsletter']['sendAt']->format('D j M, g:ia') }} · {{ $workplan['newsletter']['heading'] }}</span>
+                            @else
+                                <span class="text-xs text-amber-800">Newsletter sending is off.</span>
+                            @endif
                         </span>
                     </div>
                     @foreach($workplan['newsletter']['contentSections'] as $section)

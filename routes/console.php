@@ -17,6 +17,7 @@ use App\Services\NewsletterWorkshopSelectionService;
 use App\Services\SponsorshipBillingScheduleService;
 use App\Services\SponsorshipService;
 use App\Services\WorkshopWelcomeService;
+use App\Support\NewsletterSending;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
@@ -28,6 +29,12 @@ use Illuminate\Support\Facades\Storage;
  * * * * * * cd /path-to-your-project && php artisan schedule:run >> /dev/null 2>&1
  */
 Artisan::command('email:send', function () {
+    if (! NewsletterSending::isEnabled()) {
+        $this->info('Newsletter sending is disabled.');
+
+        return;
+    }
+
     $subjects = [
         '🚀 Your STEM Adventure Awaits!',
         '⚡ Spark Your STEM Skills in a Workshop',
@@ -64,6 +71,10 @@ Artisan::command('email:send', function () {
 })->purpose('Send newsletter to confirmed subscribers')
     ->everyMinute()
     ->when(function (): bool {
+        if (! NewsletterSending::isEnabled()) {
+            return false;
+        }
+
         $newsletterSchedule = app(NewsletterWorkshopSelectionService::class);
         $now = now();
 

@@ -2,7 +2,9 @@
 
 namespace App\Jobs;
 
+use App\Mail\UpcomingWorkshops;
 use App\Models\SentEmail;
+use App\Support\NewsletterSending;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -57,6 +59,11 @@ class SendEmail implements ShouldQueue
      */
     public function handle(): void
     {
+        if ($this->mailable instanceof UpcomingWorkshops
+            && (! NewsletterSending::isEnabled() || ! $this->mailable->prepareForDelivery())) {
+            return;
+        }
+
         // Record attempted email before sending.
         $sentEmail = SentEmail::create([
             'recipient' => $this->to,
