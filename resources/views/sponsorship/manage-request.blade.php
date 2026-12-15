@@ -1,4 +1,4 @@
-<x-layout :bodyClass="'image-background'">
+<x-layout :bodyClass="'image-background'" :noindex="true">
     <x-dialog formaction="{{ route('sponsor.manage.send') }}" id="sponsorship-manage-request-form">
         <x-slot:title>{{ session('manage_link_requested') ? 'Check your inbox' : 'Manage My Sponsorship' }}</x-slot:title>
         <x-slot:header>

@@ -13,6 +13,7 @@ use App\Support\HomeHero;
 use App\Support\ListPageSize;
 use App\Support\RequestMemo;
 use App\Support\ShopShippingSettings;
+use App\Support\SponsorshipVisibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -90,6 +91,7 @@ class SiteOptionController extends Controller
             'media.variant-quality',
             'media.editor-quality',
             'media.flyer-quality',
+            SponsorshipVisibility::HIDE_PUBLIC_PAGES_OPTION,
         ], true)
             || str_starts_with($validated['name'], 'store.costing.')) {
             $validated['value'] = $this->validateValueRequest($request, $validated['name'])['value'];
@@ -333,6 +335,7 @@ class SiteOptionController extends Controller
             'backup.remote.include-database',
             'backup.remote.include-files',
             'stemcraft.server-status.enabled',
+            SponsorshipVisibility::HIDE_PUBLIC_PAGES_OPTION,
         ], true)) {
             $rules['value'] = ['required', Rule::in(['0', '1'])];
         }
