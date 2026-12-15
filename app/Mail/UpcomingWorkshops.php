@@ -5,6 +5,7 @@ namespace App\Mail;
 use App\Models\NewsletterStoreTheme;
 use App\Services\NewsletterProductSelectionService;
 use App\Services\NewsletterWorkshopSelectionService;
+use App\Support\ShopAvailability;
 use App\Traits\HasUnsubscribeLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -42,6 +43,9 @@ class UpcomingWorkshops extends Mailable
         $this->email = $email;
         $this->heroButtonLabel = trim((string) config('newsletter.upcoming_workshops.button_label', 'View All Workshops')) ?: 'View All Workshops';
         $this->storePromotion = $storeSelection ?? app(NewsletterProductSelectionService::class)->selection();
+        if (! app(ShopAvailability::class)->isPublicEnabled()) {
+            $this->storePromotion = NewsletterProductSelectionService::withoutStorePromotion($this->storePromotion);
+        }
         $upcomingWorkshops = app(NewsletterWorkshopSelectionService::class)->selection($this->storePromotion['excluded_workshop_ids'] ?? [], $releaseAt);
         $this->workshops = $upcomingWorkshops->whereNotNull('location_id')->values();
         $this->onlineWorkshops = $upcomingWorkshops->whereNull('location_id')->values();
@@ -141,9 +145,29 @@ class UpcomingWorkshops extends Mailable
         return in_array($configured, ['workshops', 'store'], true) ? $configured : Arr::random(['workshops', 'store']);
     }
 
+    public function prepareForDelivery(): bool
+    {
+        if (! app(ShopAvailability::class)->isPublicEnabled()) {
+            // A job may have been queued while the store was still open.
+            $wasStoreFirst = $this->contentOrder === 'store';
+            $this->storePromotion = NewsletterProductSelectionService::withoutStorePromotion([
+                ...$this->storePromotion,
+                'content_order' => $this->contentOrder,
+            ]);
+            $this->contentOrder = 'workshops';
+            if ($wasStoreFirst) {
+                [$this->heroHeader, $this->heroCta, $this->heroSubject] = $this->selectHeroCopy('workshops');
+            }
+        }
+
+        return $this->workshops->isNotEmpty()
+            || $this->onlineWorkshops->isNotEmpty()
+            || collect($this->storePromotion['sections'] ?? [])->isNotEmpty();
+    }
+
     public function build()
     {
-        if ($this->workshops->isEmpty() && $this->onlineWorkshops->isEmpty() && collect($this->storePromotion['sections'] ?? [])->isEmpty()) {
+        if (! $this->prepareForDelivery()) {
             return false;
         }
 

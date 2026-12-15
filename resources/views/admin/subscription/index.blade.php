@@ -6,6 +6,9 @@
     <x-container class="py-5 sm:py-8">
         <x-ui.dynamic-list name="admin-subscription-index">
 
+        @unless($newsletterSendingEnabled)
+            <p class="mb-4 text-sm text-amber-800">Newsletter sending is turned off in <a class="underline" href="{{ route('admin.site_option.index', ['search' => \App\Support\NewsletterSending::ENABLED_OPTION]) }}">Site Options</a>.</p>
+        @endunless
         <x-ui.collection-controls class="my-5" />
         @if($subscriptions->isEmpty())
             <x-none-found item="subscriptions" search="{{ request()->get('search') }}" />
@@ -54,7 +57,9 @@
                             </div>
                         </div>
                         <x-ui.row-actions class="mt-2.5">
-                            @if($subscription->confirmed)
+                            @if(! $newsletterSendingEnabled)
+                                <x-ui.row-action label="Newsletter sending is off" icon="fa-paper-plane" tone="neutral" type="button" disabled />
+                            @elseif($subscription->confirmed)
                                 <form method="POST" action="{{ route('admin.subscription.send-now', $subscription) }}">
                                     @csrf
                                     <x-ui.row-action label="Send newsletter now" icon="fa-paper-plane" type="submit" />
@@ -122,7 +127,9 @@
                             </td>
                             <td class="text-center!">
                                 <x-ui.row-actions>
-                                    @if($subscription->confirmed)
+                                    @if(! $newsletterSendingEnabled)
+                                        <x-ui.row-action label="Newsletter sending is off" icon="fa-paper-plane" tone="neutral" type="button" disabled />
+                                    @elseif($subscription->confirmed)
                                         <form method="POST" action="{{ route('admin.subscription.send-now', $subscription) }}">
                                             @csrf
                                             <x-ui.row-action label="Send newsletter now" icon="fa-solid fa-paper-plane" tone="neutral" type="submit" />

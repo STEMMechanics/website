@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\SiteOption;
 use App\Models\Ticket;
 use App\Models\Workshop;
+use App\Support\ShopAvailability;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,9 +27,9 @@ class NewsletterAiContext
         $releaseAt = $this->workshops->nextRelease();
 
         return [
-            'content_order' => in_array($contentOrder, ['store', 'workshops'], true)
-                ? $contentOrder
-                : ($selection['content_order'] ?? 'store'),
+            'content_order' => app(ShopAvailability::class)->isPublicEnabled()
+                ? (in_array($contentOrder, ['store', 'workshops'], true) ? $contentOrder : ($selection['content_order'] ?? 'store'))
+                : 'workshops',
             'selected_workshops' => $this->upcomingWorkshops($selection, $releaseAt),
             'selected_store_sections' => $this->selectedStoreSections($selection),
         ];
@@ -52,7 +53,7 @@ class NewsletterAiContext
             ],
             'recent_workshops' => $recentWorkshops,
             'upcoming_workshops' => $this->upcomingWorkshops($selection, $releaseAt),
-            'new_or_restocked_store_products' => $this->newProducts($recentFrom),
+            'new_or_restocked_store_products' => app(ShopAvailability::class)->isPublicEnabled() ? $this->newProducts($recentFrom) : [],
             'selected_store_sections' => $this->selectedStoreSections($selection),
             'configured_holidays' => $this->holidays($recentFrom, $now->copy()->addDays(42)),
             'all_time_counts' => $allTimeCounts['counts'],

@@ -10,7 +10,7 @@
         <x-slot:actions>
                     <form class="w-full" method="POST" action="{{ route('admin.subscription.send-all-now') }}" x-data x-on:submit.prevent="$SM.confirmAndSubmit($el, 'Queue newsletter?', 'Queue newsletter for all confirmed subscriptions now?', 'Queue Newsletter')">
                         @csrf
-                        <x-ui.button color="mast" type="submit">Send All Now</x-ui.button>
+                        <x-ui.button color="mast" type="submit" :disabled="! $newsletterSendingEnabled">Send All Now</x-ui.button>
                     </form>
         </x-slot:actions>
     </x-mast>
@@ -18,13 +18,20 @@
         <div data-list-preserve="newsletter-settings">
 
         @php
-            $contentOrder = old('content_order', $storePromotion->content_order) === 'workshops' ? 'workshops' : 'store';
+            $contentOrder = $storeOpen && old('content_order', $newsletterPresentation['order']) === 'store' ? 'store' : 'workshops';
         @endphp
         @if(session('message'))
             <div hidden data-newsletter-flash data-title="{{ session('message-title') }}" data-message="{{ session('message') }}" data-type="{{ session('message-type') }}"></div>
         @endif
-        <div class="mb-4"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Subject</p><p class="font-semibold text-slate-900">{{ $storePromotion->subject }}</p></div>
-        <p class="mb-4 text-sm text-slate-500">Next release: {{ $newsletterReleaseAt->format('l j F, g:ia') }}.</p>
+        <div class="mb-4"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Subject</p><p class="font-semibold text-slate-900">{{ $newsletterPresentation['subject'] }}</p></div>
+        @if($newsletterSendingEnabled)
+            <p class="mb-4 text-sm text-slate-500">Next release: {{ $newsletterReleaseAt->format('l j F, g:ia') }}.</p>
+        @else
+            <p class="mb-4 text-sm text-amber-800">Newsletter sending is turned off in <a class="underline" href="{{ route('admin.site_option.index', ['search' => \App\Support\NewsletterSending::ENABLED_OPTION]) }}">Site Options</a>.</p>
+        @endif
+        @unless($storeOpen)
+            <p class="mb-4 text-sm text-slate-500">The public store is closed. Its products will not appear in this newsletter.</p>
+        @endunless
         @php
             $heroProduct = collect($currentStoreSelection['sections'] ?? [])->flatMap(fn ($section) => collect($section['products'] ?? []))->first();
             $heroWorkshop = $newsletterWorkshops->first();
@@ -41,31 +48,35 @@
             <div data-newsletter-presentation data-header-copy-options="{{ json_encode($headerCopyOptions) }}">
                 <div class="mb-4 grid grid-cols-[minmax(0,1fr)_2.75rem] items-start gap-x-2 gap-y-1">
                     <label for="newsletter-subject" class="col-span-2 block text-sm font-medium text-gray-900">Subject</label>
-                    <x-ui.input-control id="newsletter-subject" form="newsletter-content-form" name="subject" class="h-11" :value="old('subject', $storePromotion->subject)" />
+                    <x-ui.input-control id="newsletter-subject" form="newsletter-content-form" name="subject" class="h-11" :value="old('subject', $newsletterPresentation['subject'])" />
                     <x-ui.button type="button" variant="plain" data-newsletter-refresh="subject" class="rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary-color" title="Refresh subject" aria-label="Refresh subject" size="icon"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></x-ui.button>
                     @error('subject')<p class="col-span-2 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
+                @if($storeOpen)
                 <x-ui.select form="newsletter-content-form" name="content_order" label="Content order">
                     <option value="store" @selected($contentOrder === 'store')>Store sections, then workshops</option>
                     <option value="workshops" @selected($contentOrder === 'workshops')>Workshops, then store sections</option>
                 </x-ui.select>
+                @else
+                    <input type="hidden" name="content_order" form="newsletter-content-form" value="workshops">
+                @endif
                 <div class="mb-4 grid grid-cols-[minmax(0,1fr)_2.75rem] items-start gap-x-2 gap-y-1">
                     <label for="newsletter-hero_header" class="col-span-2 block text-sm font-medium text-gray-900">Hero heading</label>
-                    <x-ui.input-control id="newsletter-hero_header" form="newsletter-content-form" name="hero_header" class="h-11" :value="old('hero_header', $storePromotion->hero_header)" />
+                    <x-ui.input-control id="newsletter-hero_header" form="newsletter-content-form" name="hero_header" class="h-11" :value="old('hero_header', $newsletterPresentation['header'])" />
                     <x-ui.button type="button" variant="plain" data-newsletter-refresh="hero_header" class="rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary-color" title="Refresh hero heading" aria-label="Refresh hero heading" size="icon"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></x-ui.button>
                     @error('hero_header')<p class="col-span-2 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
                 <div class="mb-4 grid grid-cols-[minmax(0,1fr)_2.75rem] items-start gap-x-2 gap-y-1">
                     <label for="newsletter-hero_cta" class="col-span-2 block text-sm font-medium text-gray-900">Hero introduction</label>
-                    <x-ui.textarea-control id="newsletter-hero_cta" form="newsletter-content-form" name="hero_cta" rows="4">{{ old('hero_cta', $storePromotion->hero_cta) }}</x-ui.textarea-control>
+                    <x-ui.textarea-control id="newsletter-hero_cta" form="newsletter-content-form" name="hero_cta" rows="4">{{ old('hero_cta', $newsletterPresentation['introduction']) }}</x-ui.textarea-control>
                     <x-ui.button type="button" variant="plain" data-newsletter-refresh="hero_cta" class="rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary-color" title="Refresh hero introduction" aria-label="Refresh hero introduction" size="icon"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></x-ui.button>
                     @error('hero_cta')<p class="col-span-2 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
                 <p class="mb-4 text-xs text-gray-500">The wand replaces all three fields with a draft based on this newsletter’s selected workshops and store items. The refresh arrows suggest one field at a time.</p>
-                <input x-data form="newsletter-content-form" type="hidden" id="newsletter-header-image" name="hero_image_name" value="{{ old('hero_image_name', $storePromotion->hero_image_name ?? '') }}" x-on:input="$SM.callGlobal('SMNewsletterPhotoPreview', ['header'])">
+                <input x-data form="newsletter-content-form" type="hidden" id="newsletter-header-image" name="hero_image_name" value="{{ old('hero_image_name', $currentStoreSelection['hero_image_name'] ?? '') }}" x-on:input="$SM.callGlobal('SMNewsletterPhotoPreview', ['header'])">
                 <div class="relative rounded-xl border border-slate-200 p-4">
                     <p class="mb-3 text-sm font-medium">Header image</p>
-                    <x-ui.button x-data type="button" variant="plain" id="newsletter-header-image-remove" class="absolute right-3 top-3 rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800" x-on:click="$SM.resetNewsletterImage('newsletter-header-image', 'header')" aria-label="Reset header image to default" title="Reset header image to default" :hidden="!filled(old('hero_image_name', $storePromotion->hero_image_name ?? ''))" size="icon-small"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></x-ui.button>
+                    <x-ui.button x-data type="button" variant="plain" id="newsletter-header-image-remove" class="absolute right-3 top-3 rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800" x-on:click="$SM.resetNewsletterImage('newsletter-header-image', 'header')" aria-label="Reset header image to default" title="Reset header image to default" :hidden="!filled(old('hero_image_name', $currentStoreSelection['hero_image_name'] ?? ''))" size="icon-small"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></x-ui.button>
                     <img id="newsletter-header-image-preview" data-default-src="{{ $defaultHeroImage ?? '' }}" @if($currentStoreSelection['hero_image_url'] ?? null) src="{{ $currentStoreSelection['hero_image_url'] }}" @else hidden @endif alt="Selected header image" class="mb-3 h-32 w-full rounded-lg object-cover">
                     <div class="flex justify-center">
                         <x-ui.button x-data type="button" variant="plain" class="border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-none hover:bg-slate-100 hover:text-slate-800" x-on:click="$SM.callGlobal('SMNewsletterChoosePhoto', ['header'])"><i class="fa-solid fa-arrow-up-from-bracket mr-2" aria-hidden="true"></i>Choose header image</x-ui.button>
@@ -88,8 +99,8 @@
                 <div class="grid gap-8 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)]">
                 <div>
                 <img src="{{ asset('/logo-dark.png') }}" alt="STEMMechanics" class="mb-6 h-9 w-auto">
-                <h1 class="max-w-2xl text-3xl font-extrabold tracking-tight text-white sm:text-4xl">{{ $storePromotion->hero_header }}</h1>
-                <p class="mt-4 max-w-2xl text-base leading-7 text-slate-300">{{ $storePromotion->hero_cta }}</p>
+                <h1 class="max-w-2xl text-3xl font-extrabold tracking-tight text-white sm:text-4xl">{{ $newsletterPresentation['header'] }}</h1>
+                <p class="mt-4 max-w-2xl text-base leading-7 text-slate-300">{{ $newsletterPresentation['introduction'] }}</p>
                 </div>
                 @if($heroImage)
                     <img src="{{ url($heroImage) }}" alt="" class="hidden h-56 w-full rounded-xl object-cover sm:block">
@@ -98,9 +109,17 @@
             </header>
             @include('admin.newsletter.partials.personal-note')
             <div data-newsletter-content class="@container mx-auto max-w-[780px]">
-                @foreach($contentOrder === 'workshops' ? ['workshops', 'products'] : ['products', 'workshops'] as $panel)
-                    @include('admin.newsletter.partials.'.$panel)
-                @endforeach
+                @if($storeOpen)
+                    @foreach($contentOrder === 'workshops' ? ['workshops', 'products'] : ['products', 'workshops'] as $panel)
+                        @include('admin.newsletter.partials.'.$panel)
+                    @endforeach
+                @else
+                    <form id="newsletter-content-form" method="POST" action="{{ route('admin.subscription.store-promotion.update') }}">
+                        @csrf
+                        @method('PUT')
+                    </form>
+                    @include('admin.newsletter.partials.workshops')
+                @endif
             </div>
         </div>
 
@@ -117,7 +136,7 @@
                         info="Queues the existing newsletter to this address without creating or updating a subscription."
                     />
                 </div>
-                <x-ui.button type="submit" color="outline" class="mb-3 w-full sm:w-auto">Send Test Email</x-ui.button>
+                <x-ui.button type="submit" color="outline" class="mb-3 w-full sm:w-auto" :disabled="! $newsletterSendingEnabled">Send Test Email</x-ui.button>
             </form>
         </div>
 

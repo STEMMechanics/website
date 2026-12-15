@@ -11,6 +11,7 @@ use App\Services\ServerMaintenanceService;
 use App\Services\SiteListControls;
 use App\Support\HomeHero;
 use App\Support\ListPageSize;
+use App\Support\NewsletterSending;
 use App\Support\RequestMemo;
 use App\Support\ShopShippingSettings;
 use App\Support\SponsorshipVisibility;
@@ -82,7 +83,7 @@ class SiteOptionController extends Controller
     public function store(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $this->validateRequest($request);
-        if (in_array($validated['name'], [
+        if ($validated['name'] === NewsletterSending::ENABLED_OPTION || in_array($validated['name'], [
             'finance.fortnight-start',
             'finance.cash-buffer',
             'finance.owner-hourly-rate',
@@ -292,6 +293,9 @@ class SiteOptionController extends Controller
         }
         if ($optionName === 'finance.document.multi-workshop-default-seats') {
             $rules['value'] = ['required', 'integer', 'min:0', 'max:10000'];
+        }
+        if ($optionName === NewsletterSending::ENABLED_OPTION) {
+            $rules['value'] = ['required', Rule::in(['0', '1'])];
         }
         if ($optionName === NewsletterWorkshopSelectionService::SEND_DAY_OPTION) {
             $rules['value'] = ['required', 'integer', 'min:0', 'max:6'];

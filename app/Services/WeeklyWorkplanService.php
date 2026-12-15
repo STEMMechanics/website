@@ -16,6 +16,7 @@ use App\Models\StoreOrder;
 use App\Models\Ticket;
 use App\Models\Workshop;
 use App\Models\WorkshopInterest;
+use App\Support\NewsletterSending;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -200,6 +201,7 @@ class WeeklyWorkplanService
         ]);
 
         return [
+            'sendingEnabled' => NewsletterSending::isEnabled(),
             'sendAt' => $sendAt,
             'subject' => $newsletter->heroSubject ?: $newsletter->subject,
             'heading' => $newsletter->heroHeader,

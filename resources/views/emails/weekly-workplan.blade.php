@@ -44,7 +44,11 @@ Your plan for **{{ $workplan['weekStart']->format('D j M') }}–{{ $workplan['we
 
 <div style="margin:26px 0 12px; padding-bottom:7px; border-bottom:2px solid #8b5cf6; color:#6d28d9; font-size:22px; line-height:1.2; font-weight:800;">Next newsletter</div>
 
+@if($workplan['newsletter']['sendingEnabled'])
 Scheduled for **{{ $workplan['newsletter']['sendAt']->format('D j M, g:ia') }}**.
+@else
+Newsletter sending is off.
+@endif
 
 - **Subject:** {{ $workplan['newsletter']['subject'] }}
 - **Heading:** {{ $workplan['newsletter']['heading'] }}
@@ -64,7 +68,7 @@ Scheduled for **{{ $workplan['newsletter']['sendAt']->format('D j M, g:ia') }}**
 @endforeach
 @endif
 
-[Review or change the newsletter]({{ route('admin.subscription.index') }}) before it is sent. Its subject, heading and content order remain locked unless an administrator changes them.
+[Review or change the newsletter]({{ route('admin.newsletter.index') }}).
 
 @if($workplan['quotes']->isNotEmpty() || $workplan['orders']->isNotEmpty() || $workplan['lowStock']->isNotEmpty() || $workplan['interests']->isNotEmpty() || $workplan['openEnquiries']->isNotEmpty() || $workplan['overdue']->isNotEmpty() || $workplan['pendingTransfers']->isNotEmpty() || ($workplan['squarePaymentsToReview'] ?? 0) > 0 || ($workplan['websiteSecurityWarnings'] ?? 0) > 0)
 <div style="margin:30px 0 14px; padding-bottom:8px; border-bottom:2px solid #f59e0b; color:#0f172a; font-size:24px; line-height:1.2; font-weight:800;">Follow up</div>

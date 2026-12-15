@@ -143,7 +143,11 @@
     <div class="section newsletter">
         <h2>Next newsletter</h2>
         <p><strong>Subject:</strong> {{ $workplan['newsletter']['subject'] }}</p>
-        <ul class="muted"><li>Sends {{ $workplan['newsletter']['sendAt']->format('D j M, g:ia') }} - {{ $workplan['newsletter']['heading'] }}</li></ul>
+        @if($workplan['newsletter']['sendingEnabled'])
+            <ul class="muted"><li>Sends {{ $workplan['newsletter']['sendAt']->format('D j M, g:ia') }} - {{ $workplan['newsletter']['heading'] }}</li></ul>
+        @else
+            <p class="muted">Newsletter sending is off.</p>
+        @endif
         @foreach($workplan['newsletter']['contentSections'] as $newsletterSection)
             @if($newsletterSection['items']->isNotEmpty())
             <h3>{{ $newsletterSection['title'] }}</h3>

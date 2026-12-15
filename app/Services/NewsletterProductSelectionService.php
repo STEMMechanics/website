@@ -6,6 +6,7 @@ use App\Models\Media;
 use App\Models\NewsletterProductPromotion;
 use App\Models\NewsletterStoreTheme;
 use App\Models\Product;
+use App\Support\ShopAvailability;
 use Illuminate\Support\Collection;
 
 class NewsletterProductSelectionService
@@ -17,11 +18,12 @@ class NewsletterProductSelectionService
     {
         $promotion = $this->draft();
 
-        return [
+        $storeOpen = app(ShopAvailability::class)->isPublicEnabled();
+        $selection = [
             'source' => 'draft',
             'draft_id' => $promotion->id,
             'excluded_workshop_ids' => $promotion->excluded_workshop_ids ?? [],
-            'sections' => $this->hydrateSections($promotion->sections ?? []),
+            'sections' => $storeOpen ? $this->hydrateSections($promotion->sections ?? []) : collect(),
             'subject' => $promotion->subject,
             'hero_header' => $promotion->hero_header,
             'hero_cta' => $promotion->hero_cta,
@@ -30,6 +32,28 @@ class NewsletterProductSelectionService
             'content_order' => $promotion->content_order,
             'personal_note' => $this->personalNote($promotion),
         ];
+
+        return $storeOpen ? $selection : self::withoutStorePromotion($selection);
+    }
+
+    /**
+     * Hide automatic store content without changing the saved draft.
+     *
+     * @param  array<string, mixed>  $selection
+     * @return array<string, mixed>
+     */
+    public static function withoutStorePromotion(array $selection): array
+    {
+        $selection['sections'] = collect();
+
+        if (($selection['content_order'] ?? null) === 'store') {
+            foreach (['draft_id', 'subject', 'hero_header', 'hero_cta', 'hero_image_name', 'hero_image_url'] as $key) {
+                unset($selection[$key]);
+            }
+        }
+        $selection['content_order'] = 'workshops';
+
+        return $selection;
     }
 
     private function publicImageUrl(?string $name): ?string
@@ -106,7 +130,7 @@ class NewsletterProductSelectionService
         }
 
         foreach ($sections as $index => $section) {
-            if ($section['theme'] !== 'disabled' && $section['product_ids'] === []) {
+            if (app(ShopAvailability::class)->isPublicEnabled() && $section['theme'] !== 'disabled' && $section['product_ids'] === []) {
                 $promotion = $this->refreshSection($promotion, $index);
             }
         }

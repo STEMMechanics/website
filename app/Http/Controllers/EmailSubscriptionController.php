@@ -14,6 +14,8 @@ use App\Services\NewsletterProductSelectionService;
 use App\Services\NewsletterWorkshopSelectionService;
 use App\Services\SiteListControls;
 use App\Support\ListPageSize;
+use App\Support\NewsletterSending;
+use App\Support\ShopAvailability;
 use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,7 +57,11 @@ class EmailSubscriptionController extends Controller
                 ->map(fn (Collection $sentEmails) => $sentEmails->first());
         }
 
-        return view('admin.subscription.index', compact('subscriptions', 'latestNewsletterByEmail'));
+        return view('admin.subscription.index', [
+            'subscriptions' => $subscriptions,
+            'latestNewsletterByEmail' => $latestNewsletterByEmail,
+            'newsletterSendingEnabled' => NewsletterSending::isEnabled(),
+        ]);
     }
 
     public function newsletter()
@@ -67,19 +73,31 @@ class EmailSubscriptionController extends Controller
         $currentStoreSelection = $selector->selection();
         $draft = $selector->draft();
         $workshopSelector = app(NewsletterWorkshopSelectionService::class);
+        $storeOpen = app(ShopAvailability::class)->isPublicEnabled();
+        $productLinks = $storeOpen
+            ? Product::query()->sellable()->active()->orderBy('title')->get()->map(fn ($product) => ['title' => $product->title, 'type' => 'Store item', 'url' => route('shop.product.show', $product)])
+            : collect();
 
         return view('admin.newsletter.index', [
-            'headerCopyOptions' => ['store' => $newsletter->heroCopyOptions('store'), 'workshops' => $newsletter->heroCopyOptions('workshops')],
-            'newsletterLinkOptions' => Product::query()->sellable()->active()->orderBy('title')->get()->map(fn ($product) => ['title' => $product->title, 'type' => 'Store item', 'url' => route('shop.product.show', $product)])
+            'storeOpen' => $storeOpen,
+            'newsletterSendingEnabled' => NewsletterSending::isEnabled(),
+            'newsletterPresentation' => [
+                'subject' => $newsletter->heroSubject,
+                'header' => $newsletter->heroHeader,
+                'introduction' => $newsletter->heroCta,
+                'order' => $newsletter->contentOrder,
+            ],
+            'headerCopyOptions' => ['store' => $storeOpen ? $newsletter->heroCopyOptions('store') : [], 'workshops' => $newsletter->heroCopyOptions('workshops')],
+            'newsletterLinkOptions' => $productLinks
                 ->concat(Workshop::query()->publiclyVisible()->where(fn ($query) => $query->whereNull('is_private')->orWhere('is_private', false))->whereIn('status', ['open', 'scheduled'])->where('starts_at', '>=', now())->orderBy('starts_at')->get()->map(fn ($workshop) => ['title' => $workshop->title.' · '.$workshop->starts_at->format('j M Y'), 'type' => 'Workshop', 'url' => route('workshop.show', $workshop)]))->values(),
             'storePromotion' => $draft,
-            'storeProductsBySection' => collect($draft->sections)->map(fn (array $section) => $selector->availableProducts($section['category_slugs'])),
-            'matchingProductCounts' => collect($draft->sections)->map(fn (array $section) => $selector->matchingProductCount($section)),
+            'storeProductsBySection' => $storeOpen ? collect($draft->sections)->map(fn (array $section) => $selector->availableProducts($section['category_slugs'])) : collect(),
+            'matchingProductCounts' => $storeOpen ? collect($draft->sections)->map(fn (array $section) => $selector->matchingProductCount($section)) : collect(),
             'newsletterReleaseAt' => $releaseAt,
             'newsletterWorkshops' => $workshopSelector->selection($draft->excluded_workshop_ids ?? [], $releaseAt),
             'hiddenNewsletterWorkshops' => $workshopSelector->candidates($releaseAt)->whereIn('workshops.id', $draft->excluded_workshop_ids ?? [])->get(),
             'currentStoreSelection' => $currentStoreSelection,
-            'storeThemes' => NewsletterStoreTheme::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(),
+            'storeThemes' => $storeOpen ? NewsletterStoreTheme::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get() : collect(),
         ]);
     }
 
@@ -105,17 +123,19 @@ class EmailSubscriptionController extends Controller
 
     public function updateStorePromotion(Request $request): RedirectResponse
     {
+        $storeOpen = app(ShopAvailability::class)->isPublicEnabled();
         $validated = $request->validate([
             'subject' => ['sometimes', 'required', 'string', 'max:255'],
             'hero_header' => ['sometimes', 'required', 'string', 'max:255'],
             'hero_cta' => ['sometimes', 'required', 'string', 'max:500'],
-            'content_order' => ['sometimes', 'required', Rule::in(['store', 'workshops'])],
+            'content_order' => ['sometimes', 'required', Rule::in($storeOpen ? ['store', 'workshops'] : ['workshops'])],
             'personal_note' => ['sometimes', 'array:enabled,body,image_name,format'],
             'personal_note.enabled' => ['sometimes', 'boolean'],
             'personal_note.body' => ['nullable', 'string', 'max:12000'],
             'personal_note.format' => ['sometimes', Rule::in(['text', 'html'])],
             'personal_note.image_name' => ['nullable', 'string', Rule::exists('media', 'name')->where(fn ($query) => $query->where('visibility', 'public')->whereNull('password')->where('mime_type', 'like', 'image/%'))],
             'hero_image_name' => ['sometimes', 'nullable', 'string', Rule::exists('media', 'name')->where(fn ($query) => $query->where('visibility', 'public')->whereNull('password')->where('mime_type', 'like', 'image/%'))],
+        ] + ($storeOpen ? [
             'sections' => ['required', 'array', 'size:2'],
             'sections.*.key' => ['required', 'string', 'in:kits,extras'],
             'sections.*.title' => ['required', 'string', 'max:120'],
@@ -135,21 +155,9 @@ class EmailSubscriptionController extends Controller
             'refresh_copy' => ['nullable', 'integer', 'min:0', 'max:1'],
             'apply_theme' => ['nullable', 'integer', 'min:0', 'max:1'],
             'refresh_product' => ['nullable', 'regex:/^[01]:[0-2]$/'],
-        ]);
+        ] : []));
 
         $selector = app(NewsletterProductSelectionService::class);
-        $productsByTitle = Product::query()->sellable()->active()->get(['id', 'title'])->keyBy(fn (Product $product) => mb_strtolower(trim($product->title)));
-        foreach ($validated['sections'] as &$section) {
-            if (isset($section['product_titles'])) {
-                $section['product_ids'] = collect($section['product_titles'])
-                    ->map(fn ($title) => $productsByTitle->get(mb_strtolower(trim((string) $title)))?->id)
-                    ->filter()
-                    ->values()
-                    ->all();
-            }
-            unset($section['product_titles']);
-        }
-        unset($section);
         $draft = $selector->draft();
         if (array_key_exists('personal_note', $validated)) {
             if (($validated['personal_note']['format'] ?? 'text') === 'html') {
@@ -178,6 +186,26 @@ class EmailSubscriptionController extends Controller
                 'content_order' => $validated['content_order'],
             ]);
         }
+        if (! $storeOpen) {
+            return redirect()->route('admin.newsletter.index')->with([
+                'message' => 'Newsletter saved.',
+                'message-title' => 'Newsletter updated',
+                'message-type' => 'success',
+            ]);
+        }
+
+        $productsByTitle = Product::query()->sellable()->active()->get(['id', 'title'])->keyBy(fn (Product $product) => mb_strtolower(trim($product->title)));
+        foreach ($validated['sections'] as &$section) {
+            if (isset($section['product_titles'])) {
+                $section['product_ids'] = collect($section['product_titles'])
+                    ->map(fn ($title) => $productsByTitle->get(mb_strtolower(trim((string) $title)))?->id)
+                    ->filter()
+                    ->values()
+                    ->all();
+            }
+            unset($section['product_titles']);
+        }
+        unset($section);
         $requestedThemeSection = isset($validated['apply_theme']) ? (int) $validated['apply_theme'] : null;
         $requestedTheme = $requestedThemeSection !== null
             ? NewsletterStoreTheme::query()->find((int) ($validated['sections'][$requestedThemeSection]['theme_id'] ?? 0))
@@ -295,6 +323,10 @@ class EmailSubscriptionController extends Controller
 
     public function sendNow(EmailSubscriptions $subscription): RedirectResponse
     {
+        if (! NewsletterSending::isEnabled()) {
+            return $this->sendingDisabled();
+        }
+
         $email = strtolower(trim((string) $subscription->email));
 
         if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -332,6 +364,10 @@ class EmailSubscriptionController extends Controller
 
     public function sendTestNow(Request $request): RedirectResponse
     {
+        if (! NewsletterSending::isEnabled()) {
+            return $this->sendingDisabled();
+        }
+
         $validated = $request->validate([
             'test_email' => ['required', 'email', 'max:255'],
         ], [
@@ -360,6 +396,10 @@ class EmailSubscriptionController extends Controller
 
     public function sendAllNow(): RedirectResponse
     {
+        if (! NewsletterSending::isEnabled()) {
+            return $this->sendingDisabled();
+        }
+
         $emails = EmailSubscriptions::query()
             ->whereNotNull('confirmed')
             ->pluck('email')
@@ -402,6 +442,15 @@ class EmailSubscriptionController extends Controller
         session()->flash('message-type', 'success');
 
         return redirect()->back();
+    }
+
+    private function sendingDisabled(): RedirectResponse
+    {
+        return redirect()->back()->with([
+            'message' => 'Newsletter sending is turned off in Site Options.',
+            'message-title' => 'Newsletter not sent',
+            'message-type' => 'warning',
+        ]);
     }
 
     /** @param array<string, mixed>|null $storeSelection */
