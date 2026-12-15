@@ -12,7 +12,11 @@
             @endif
             <div class="mt-6 flex flex-wrap justify-center gap-3">
                 <x-ui.button href="{{ route('sponsor.manage.request') }}" color="outline">Manage sponsorship</x-ui.button>
-                <x-ui.button href="{{ route('sponsor.index') }}">Back to Sponsor page</x-ui.button>
+                @if(\App\Support\SponsorshipVisibility::isHidden())
+                    <x-ui.button href="{{ route('index') }}">Back to home</x-ui.button>
+                @else
+                    <x-ui.button href="{{ route('sponsor.index') }}">Back to Sponsor page</x-ui.button>
+                @endif
             </div>
         </section>
 

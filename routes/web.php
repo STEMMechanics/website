@@ -82,32 +82,38 @@ use App\Http\Controllers\WorkshopWelcomeController;
 use App\Http\Middleware\ObserveBookingReads;
 use App\Http\Middleware\ObserveSecurityDownloads;
 use App\Http\Middleware\RequireFreshSecurityMfa;
+use App\Http\Middleware\RequirePublicSponsorship;
 use App\Models\Workshop;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('index');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap.xml');
 
-Route::get('/sponsor', [SponsorshipController::class, 'index'])->name('sponsor.index');
-Route::get('/sponsor/bitcoin', [SponsorshipController::class, 'bitcoin'])->name('sponsor.bitcoin');
-Route::get('/sponsor/community-support', [SponsorshipController::class, 'communitySupport'])->name('sponsor.community-support');
-Route::post('/sponsor/community-support', [SponsorshipController::class, 'processCommunitySupport'])->middleware('throttle:invoice-public')->name('sponsor.community-support.process');
-Route::get('/sponsor/coffee', fn () => redirect()->route('sponsor.community-support', request()->query()))->name('sponsor.community-support.legacy');
-Route::post('/sponsor/coffee', [SponsorshipController::class, 'processCommunitySupport'])->middleware('throttle:invoice-public')->name('sponsor.community-support.legacy.process');
-Route::get('/sponsor/start', [SponsorshipController::class, 'start'])->name('sponsor.start');
-Route::get('/sponsor/details', [SponsorshipController::class, 'details'])->name('sponsor.details');
-Route::post('/sponsor/details', [SponsorshipController::class, 'saveDetails'])->name('sponsor.details.save');
-Route::get('/sponsor/payment', [SponsorshipController::class, 'payment'])->name('sponsor.payment');
-Route::post('/sponsor/payment', [SponsorshipController::class, 'savePayment'])->middleware('throttle:public-form')->name('sponsor.payment.save');
-Route::get('/sponsor/checkout', [SponsorshipController::class, 'checkout'])->name('sponsor.checkout');
-Route::post('/sponsor/checkout', [SponsorshipController::class, 'processCheckout'])->middleware('throttle:invoice-public')->name('sponsor.process');
-Route::get('/sponsor/invoice-request/sent', [SponsorshipController::class, 'invoiceRequestSent'])->name('sponsor.invoice-request.sent');
+Route::middleware(RequirePublicSponsorship::class)->group(function () {
+    Route::get('/sponsor', [SponsorshipController::class, 'index'])->name('sponsor.index');
+    Route::get('/sponsor/bitcoin', [SponsorshipController::class, 'bitcoin'])->name('sponsor.bitcoin');
+    Route::get('/sponsor/community-support', [SponsorshipController::class, 'communitySupport'])->name('sponsor.community-support');
+    Route::post('/sponsor/community-support', [SponsorshipController::class, 'processCommunitySupport'])->middleware('throttle:invoice-public')->name('sponsor.community-support.process');
+    Route::get('/sponsor/coffee', fn () => redirect()->route('sponsor.community-support', request()->query()))->name('sponsor.community-support.legacy');
+    Route::post('/sponsor/coffee', [SponsorshipController::class, 'processCommunitySupport'])->middleware('throttle:invoice-public')->name('sponsor.community-support.legacy.process');
+    Route::get('/sponsor/start', [SponsorshipController::class, 'start'])->name('sponsor.start');
+    Route::get('/sponsor/details', [SponsorshipController::class, 'details'])->name('sponsor.details');
+    Route::post('/sponsor/details', [SponsorshipController::class, 'saveDetails'])->name('sponsor.details.save');
+    Route::get('/sponsor/payment', [SponsorshipController::class, 'payment'])->name('sponsor.payment');
+    Route::post('/sponsor/payment', [SponsorshipController::class, 'savePayment'])->middleware('throttle:public-form')->name('sponsor.payment.save');
+    Route::get('/sponsor/checkout', [SponsorshipController::class, 'checkout'])->name('sponsor.checkout');
+    Route::post('/sponsor/checkout', [SponsorshipController::class, 'processCheckout'])->middleware('throttle:invoice-public')->name('sponsor.process');
+    Route::get('/sponsor/invoice-request/sent', [SponsorshipController::class, 'invoiceRequestSent'])->name('sponsor.invoice-request.sent');
+    Route::get('/sponsor/invoice-request/{token}', [SponsorshipController::class, 'confirmInvoiceRequestForm'])->middleware('nocache')->name('sponsor.invoice-request.confirm');
+    Route::post('/sponsor/invoice-request/{token}', [SponsorshipController::class, 'confirmInvoiceRequest'])->middleware(['nocache', 'throttle:public-form'])->name('sponsor.invoice-request.confirm.submit');
+    Route::get('/sponsorship', fn () => redirect()->to(route('sponsor.index', request()->query())))->name('sponsorship.index');
+    Route::get('/sponsorships', fn () => redirect()->route('sponsors.index', request()->query()))->name('sponsorships.index');
+    Route::get('/sponsors', [SponsorshipController::class, 'sponsors'])->name('sponsors.index');
+    Route::get('/sponsorship/assets/{type}/{id}', [SponsorshipController::class, 'asset'])->whereIn('type', ['project', 'sponsor', 'btc'])->name('sponsor.asset');
+});
+
+// Keep receipts and management available for sponsors who have already paid.
 Route::get('/sponsor/invoice-request/complete/{token}', [SponsorshipController::class, 'invoiceRequestComplete'])->middleware('nocache')->name('sponsor.invoice-request.complete');
-Route::get('/sponsor/invoice-request/{token}', [SponsorshipController::class, 'confirmInvoiceRequestForm'])->middleware('nocache')->name('sponsor.invoice-request.confirm');
-Route::post('/sponsor/invoice-request/{token}', [SponsorshipController::class, 'confirmInvoiceRequest'])->middleware(['nocache', 'throttle:public-form'])->name('sponsor.invoice-request.confirm.submit');
-Route::get('/sponsorship', fn () => redirect()->to(route('sponsor.index', request()->query())))->name('sponsorship.index');
-Route::get('/sponsorships', fn () => redirect()->route('sponsors.index', request()->query()))->name('sponsorships.index');
-Route::get('/sponsors', [SponsorshipController::class, 'sponsors'])->name('sponsors.index');
 Route::get('/sponsor/complete', [SponsorshipController::class, 'complete'])->middleware('nocache')->name('sponsor.complete');
 Route::post('/sponsor/complete/invoice-details', [SponsorshipController::class, 'saveCommunitySupportInvoiceRecipient'])->middleware('nocache')->name('sponsor.complete.invoice-details');
 Route::get('/sponsor/manage', [SponsorshipController::class, 'manageRequest'])->name('sponsor.manage.request');
@@ -117,7 +123,6 @@ Route::get('/sponsor/manage/portal', [SponsorshipController::class, 'managePorta
 Route::patch('/sponsor/manage/recognition', [SponsorshipController::class, 'updateRecognition'])->middleware('nocache')->name('sponsor.manage.recognition');
 Route::post('/sponsor/manage/{sponsorship}/cancel', [SponsorshipController::class, 'cancel'])->middleware('nocache')->name('sponsor.manage.cancel');
 Route::get('/sponsor/manage/payments/{payment}/invoice', [SponsorshipController::class, 'invoice'])->middleware('nocache')->name('sponsor.manage.invoice');
-Route::get('/sponsorship/assets/{type}/{id}', [SponsorshipController::class, 'asset'])->whereIn('type', ['project', 'sponsor', 'btc'])->name('sponsor.asset');
 
 // Route::get('posts', [PostController::class, 'index'])->name('post.index');
 // Route::get('posts/{post}', [PostController::class, 'show'])->name('post.show');

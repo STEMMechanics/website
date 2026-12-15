@@ -1,4 +1,5 @@
 @php
+    $hideSponsorship = \App\Support\SponsorshipVisibility::isHidden();
     $footerWorkshopCategories = \App\Models\WorkshopCategory::query()
         ->where('hide_in_footer', false)
         ->orderBy('name')
@@ -14,7 +15,7 @@
             />
         </svg>
     </div>
-    <section class="grid gap-8 mb-12 sm:grid-cols-2 lg:grid-cols-6">
+    <section class="grid gap-8 mb-12 sm:grid-cols-2 {{ $hideSponsorship ? 'lg:grid-cols-5' : 'lg:grid-cols-6' }}">
         <div class="text-center lg:text-left text-sm self-center lg:pr-8 flex flex-col gap-3 sm:col-span-2 lg:col-span-2">
             <p class="font-semibold">Build • Experiment • Create.</p>
             <p>Hands-on STEM workshops, coding and creative technology from Cairns, Queensland.</p>
@@ -30,14 +31,16 @@
             <li><a href="https://youtube.com/@STEMMechanics" class="inline-flex items-center justify-center gap-2 text-sm hover:text-primary-color lg:justify-start" referrerpolicy="no-referrer"><i class="fa-brands fa-youtube w-4 text-center" aria-hidden="true"></i>YouTube</a></li>
             <li><a href="https://linkedin.com/company/stemmechanics" class="inline-flex items-center justify-center gap-2 text-sm hover:text-primary-color lg:justify-start" referrerpolicy="no-referrer"><i class="fa-brands fa-linkedin-in w-4 text-center" aria-hidden="true"></i>Linked-In</a></li>
         </ul>
-        <ul class="flex flex-col gap-0.5 text-center lg:text-left">
-            <li>
-                <h3 class="font-bold mb-2">Sponsorships</h3>
-            </li>
-            <li><a href="{{ route('sponsor.index') }}" class="inline-flex items-center justify-center gap-2 text-sm hover:text-primary-color lg:justify-start"><i class="fa-solid fa-heart w-4 shrink-0 text-center" aria-hidden="true"></i>Sponsor us</a></li>
-            <li><a href="{{ route('sponsors.index') }}" class="inline-flex items-center justify-center gap-2 text-sm hover:text-primary-color lg:justify-start"><i class="fa-solid fa-handshake w-4 shrink-0 text-center" aria-hidden="true"></i>Our sponsors</a></li>
-            <li><a href="{{ route('sponsor.manage.request') }}" class="inline-flex items-center justify-center gap-2 text-sm hover:text-primary-color lg:justify-start"><i class="fa-solid fa-sliders w-4 shrink-0 text-center" aria-hidden="true"></i>Manage</a></li>
-        </ul>
+        @unless($hideSponsorship)
+            <ul class="flex flex-col gap-0.5 text-center lg:text-left">
+                <li>
+                    <h3 class="font-bold mb-2">Sponsorships</h3>
+                </li>
+                <li><a href="{{ route('sponsor.index') }}" class="inline-flex items-center justify-center gap-2 text-sm hover:text-primary-color lg:justify-start"><i class="fa-solid fa-heart w-4 shrink-0 text-center" aria-hidden="true"></i>Sponsor us</a></li>
+                <li><a href="{{ route('sponsors.index') }}" class="inline-flex items-center justify-center gap-2 text-sm hover:text-primary-color lg:justify-start"><i class="fa-solid fa-handshake w-4 shrink-0 text-center" aria-hidden="true"></i>Our sponsors</a></li>
+                <li><a href="{{ route('sponsor.manage.request') }}" class="inline-flex items-center justify-center gap-2 text-sm hover:text-primary-color lg:justify-start"><i class="fa-solid fa-sliders w-4 shrink-0 text-center" aria-hidden="true"></i>Manage</a></li>
+            </ul>
+        @endunless
         <ul class="flex flex-col gap-0.5 text-center lg:text-left">
             <li>
                 <h3 class="font-bold mb-2">Workshops</h3>

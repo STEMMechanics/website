@@ -7,6 +7,7 @@ use App\Services\ExternalBackupService;
 use App\Support\HomeHero;
 use App\Support\NewsletterSending;
 use App\Support\RequestMemo;
+use App\Support\SponsorshipVisibility;
 use App\Support\StemcraftFaqs;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -151,6 +152,11 @@ class SiteOption extends Model
             'document.business-info' => [
                 'value' => "STEMMechanics\n63 Dalton Street\nWestcourt, QLD, 4870\nABN 15 772 281 735\n\n0400 130 190\nhello@stemmechanics.com.au\nstemmechanics.com.au",
                 'description' => 'Business contact block shown on PDF documents.',
+            ],
+            SponsorshipVisibility::HIDE_PUBLIC_PAGES_OPTION => [
+                'value' => '0',
+                'description' => 'Hide public sponsorship pages, checkout and footer links. Existing sponsors can still manage their sponsorships and invoices. This does not stop recurring payments.',
+                'input_type' => 'boolean',
             ],
             'sponsorship.tax.gst-free-exports-enabled' => [
                 'value' => '1',
