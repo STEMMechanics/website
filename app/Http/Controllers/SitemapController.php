@@ -7,6 +7,7 @@ use App\Models\Location;
 use App\Models\Product;
 use App\Models\Workshop;
 use App\Support\ShopAvailability;
+use App\Support\SponsorshipVisibility;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 
@@ -31,6 +32,13 @@ class SitemapController extends Controller
                 return $page;
             })->values();
         $custom = CustomPage::query()->whereNotIn('path', $staticPaths)->published()->where('seo_noindex', false)->where('path', 'like', '/%')->where('path', 'not like', '//%');
+        if (SponsorshipVisibility::isHidden()) {
+            $static = $static->reject(fn (array $page) => in_array(parse_url($page['loc'], PHP_URL_PATH), ['/sponsor', '/sponsors'], true))->values();
+            $custom->whereNotIn('path', ['/sponsor', '/sponsors', '/sponsorship', '/sponsorships'])
+                ->where('path', 'not like', '/sponsor/%')
+                ->where('path', 'not like', '/sponsorship/%');
+        }
+
         $products = Product::query()->sellable()->active();
         if (! app(ShopAvailability::class)->isPublicEnabled()) {
             $products->whereRaw('1 = 0');
