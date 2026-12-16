@@ -68,9 +68,8 @@
         <p class="copy signoff">{{ $copy['signoff'] }}</p>
       @endif
       @if(filter_var($copy['contact_email'], FILTER_VALIDATE_EMAIL))
-        <a href="mailto:{{ str_replace('%40', '@', rawurlencode($copy['contact_email'])) }}">{{ $copy['contact_email'] }}</a><br>
+        <a href="mailto:{{ str_replace('%40', '@', rawurlencode($copy['contact_email'])) }}">{{ $copy['contact_email'] }}</a>
       @endif
-      <a href="/minecraft">{{ $copy['archive_title'] }}</a>
     </section>
   </main>
 </body>
