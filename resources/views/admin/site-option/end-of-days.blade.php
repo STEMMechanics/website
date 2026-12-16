@@ -27,5 +27,6 @@
                 <x-ui.button type="submit">Save page text</x-ui.button>
             </x-ui.editor-actions>
         </form>
+        @include('admin.site-option.stemcraft-downloads')
     </x-container>
 </x-layout>

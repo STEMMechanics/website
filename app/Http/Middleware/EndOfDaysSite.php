@@ -68,14 +68,14 @@ final class EndOfDaysSite
     {
         return ($request->isMethod('GET') || $request->isMethod('HEAD'))
             && ! $request->expectsJson()
-            && ! $request->is('downloads/*', 'livewire-*/*');
+            && ! $request->is('downloads/*', 'minecraft/downloads/*', 'livewire-*/*');
     }
 
     private static function isRetainedRoute(Request $request): bool
     {
         // Already-issued links remain usable but public discovery and new checkouts do not.
         return $request->routeIs(
-            'tickets.*', 'invoice.magic', 'invoice.magic.*', 'invoice.receipt.pdf', 'invoice.public.*',
+            'minecraft.archive.download', 'tickets.*', 'invoice.magic', 'invoice.magic.*', 'invoice.receipt.pdf', 'invoice.public.*',
             'quote.magic.*', 'sponsor.manage.*', 'sponsor.invoice-request.complete',
             'shop.order.tracking*', 'unsubscribe', 'workshop-interest-reminders.unsubscribe',
         );

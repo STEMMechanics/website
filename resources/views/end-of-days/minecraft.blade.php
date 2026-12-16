@@ -80,9 +80,20 @@
       @if($copy['archive_intro'] !== '')<p class="copy">{{ $copy['archive_intro'] }}</p>@endif
       <section class="archives" id="stemcraft" aria-labelledby="stemcraft-title">
         <h2 id="stemcraft-title">{{ $copy['stemcraft_heading'] }}</h2>
-        @if($copy['stemcraft_availability'] !== '')<p class="copy">{{ $copy['stemcraft_availability'] }}</p>@endif
+        @if($downloads->isEmpty())
+          @if($copy['stemcraft_availability'] !== '')<p class="copy">{{ $copy['stemcraft_availability'] }}</p>@endif
+        @else
+          <ul class="worlds">
+            @foreach($downloads as $download)
+              <li class="world">
+                <h3>{{ $download->title }}</h3>
+                <p>Minecraft {{ $download->edition }} {{ $download->version }} · {{ \Illuminate\Support\Number::fileSize($download->bytes, precision: 2) }}</p>
+                <div class="world-links"><a href="{{ route('minecraft.archive.download', $download) }}" aria-label="Download {{ $download->title }}">Download ZIP</a></div>
+              </li>
+            @endforeach
+          </ul>
+        @endif
         @if($copy['stemcraft_compatibility'] !== '')<p class="copy">{{ $copy['stemcraft_compatibility'] }}</p>@endif
-        <!-- Add only tested, cleaned exports: name, edition, version, size and URL. -->
       </section>
       <section class="archives" id="cairns-minecraft" aria-labelledby="cairns-title">
         <h2 id="cairns-title">{{ $copy['cairns_heading'] }}</h2>

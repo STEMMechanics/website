@@ -28,6 +28,7 @@ use App\Http\Controllers\InvoiceBulkAllocationController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\MediaController;
+use App\Http\Controllers\MinecraftArchiveController;
 use App\Http\Controllers\NewsletterStoreThemeController;
 use App\Http\Controllers\OrganisationController;
 use App\Http\Controllers\OwnerContributionController;
@@ -200,7 +201,8 @@ Route::get('/api/stemcraft/status', [StemcraftStatusController::class, 'show'])-
 Route::redirect('/stemcraft/leaderboards', '/stemcraft', 301)->name('stemcraft.leaderboards');
 Route::redirect('/stemcraft/punishments', '/stemcraft', 301)->name('stemcraft.punishments');
 Route::redirect('/account/stemcraft', '/stemcraft/join', 301);
-Route::view('/minecraft', 'end-of-days.minecraft')->name('minecraft.archive');
+Route::get('/minecraft', [MinecraftArchiveController::class, 'index'])->name('minecraft.archive');
+Route::get('/minecraft/downloads/{archive}', [MinecraftArchiveController::class, 'download'])->whereUuid('archive')->name('minecraft.archive.download');
 Route::get('/cairns-minecraft', [CairnsMinecraftController::class, 'index'])->name('cairns.minecraft');
 Route::match(['GET', 'POST'], 'unsubscribe/{email}', [SubscribeController::class, 'destroy'])->name('unsubscribe');
 Route::get('/tickets', [TicketController::class, 'showRequest'])->name('tickets.request');
@@ -484,6 +486,8 @@ Route::middleware(['admin', 'nocache'])->group(function () {
     Route::put('/admin/server/options/homepage-hero', [SiteOptionController::class, 'updateHero'])->name('admin.site_option.hero.update');
     Route::get('/admin/server/options/end-of-days', [SiteOptionController::class, 'endOfDays'])->name('admin.site_option.end-of-days');
     Route::put('/admin/server/options/end-of-days', [SiteOptionController::class, 'updateEndOfDays'])->name('admin.site_option.end-of-days.update');
+    Route::post('/admin/server/options/end-of-days/downloads', [MinecraftArchiveController::class, 'publish'])->name('admin.site_option.end-of-days.downloads.publish');
+    Route::delete('/admin/server/options/end-of-days/downloads/{archive}', [MinecraftArchiveController::class, 'unpublish'])->whereUuid('archive')->name('admin.site_option.end-of-days.downloads.unpublish');
     Route::get('/admin/server/options/{siteOption}', [SiteOptionController::class, 'edit'])->name('admin.site_option.edit');
     Route::put('/admin/server/options/{siteOption}', [SiteOptionController::class, 'update'])->name('admin.site_option.update');
     Route::delete('/admin/server/options/{siteOption}', [SiteOptionController::class, 'destroy'])->name('admin.site_option.destroy');

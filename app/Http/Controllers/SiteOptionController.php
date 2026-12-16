@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MinecraftArchiveDownload;
 use App\Models\SiteOption;
 use App\Services\Finance\ProductCostAllocation;
 use App\Services\NewsletterWorkshopSelectionService;
@@ -12,6 +13,7 @@ use App\Services\SiteListControls;
 use App\Support\EndOfDaysCopy;
 use App\Support\HomeHero;
 use App\Support\ListPageSize;
+use App\Support\MinecraftArchiveFiles;
 use App\Support\NewsletterSending;
 use App\Support\RequestMemo;
 use App\Support\ShopShippingSettings;
@@ -76,9 +78,18 @@ class SiteOptionController extends Controller
         return redirect()->route('admin.site_option.hero')->with(['message' => 'Homepage settings updated.', 'message-title' => 'Changes saved', 'message-type' => 'success']);
     }
 
-    public function endOfDays(): View
+    public function endOfDays(MinecraftArchiveFiles $files): View
     {
-        return view('admin.site-option.end-of-days', ['groups' => EndOfDaysCopy::groups(), 'copy' => EndOfDaysCopy::content()]);
+        return view('admin.site-option.end-of-days', [
+            'groups' => EndOfDaysCopy::groups(),
+            'copy' => EndOfDaysCopy::content(),
+            'archiveFolderReady' => $files->ready(),
+            'unpublishedFiles' => $files->unpublished(),
+            'publishedFiles' => MinecraftArchiveDownload::query()->oldest()->get()->map(fn (MinecraftArchiveDownload $archive): array => [
+                'archive' => $archive,
+                'available' => $files->publishedPath($archive) !== null,
+            ]),
+        ]);
     }
 
     public function updateEndOfDays(Request $request): RedirectResponse
