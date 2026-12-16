@@ -482,6 +482,8 @@ Route::middleware(['admin', 'nocache'])->group(function () {
     Route::post('/admin/server/options/maintenance-refresh', [SiteOptionController::class, 'refreshMaintenance'])->name('admin.site_option.maintenance-refresh');
     Route::get('/admin/server/options/homepage-hero', [SiteOptionController::class, 'hero'])->name('admin.site_option.hero');
     Route::put('/admin/server/options/homepage-hero', [SiteOptionController::class, 'updateHero'])->name('admin.site_option.hero.update');
+    Route::get('/admin/server/options/end-of-days', [SiteOptionController::class, 'endOfDays'])->name('admin.site_option.end-of-days');
+    Route::put('/admin/server/options/end-of-days', [SiteOptionController::class, 'updateEndOfDays'])->name('admin.site_option.end-of-days.update');
     Route::get('/admin/server/options/{siteOption}', [SiteOptionController::class, 'edit'])->name('admin.site_option.edit');
     Route::put('/admin/server/options/{siteOption}', [SiteOptionController::class, 'update'])->name('admin.site_option.update');
     Route::delete('/admin/server/options/{siteOption}', [SiteOptionController::class, 'destroy'])->name('admin.site_option.destroy');

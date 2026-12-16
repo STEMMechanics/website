@@ -1,3 +1,4 @@
+@php($copy = \App\Support\EndOfDaysCopy::content())
 <!doctype html>
 <html lang="en-AU">
 <head>
@@ -5,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#24170f">
   <meta name="description" content="The world archives of STEMCraft and Cairns Minecraft.">
-  <title>Minecraft World Archive | STEMMechanics</title>
+  <title>{{ $copy['archive_title'] }} | STEMMechanics</title>
   <style>
     @font-face{font-family:Poppins;src:url("/finale/assets/poppins-regular.woff2") format("woff2");font-weight:400;font-display:swap}
     @font-face{font-family:Poppins;src:url("/finale/assets/poppins-bold.woff2") format("woff2");font-weight:700;font-display:swap}
@@ -22,6 +23,7 @@
     h1{margin:0 0 clamp(1.2rem,2.7vw,2.25rem);font-size:inherit}
     .brand{display:inline-flex;align-items:center;width:min(100%,18rem);}
     .brand img{display:block;width:100%;height:auto}
+    .copy{white-space:pre-line;overflow-wrap:anywhere}
     p{margin:0 0 1rem;color:var(--muted)}
     .signoff{margin:0 0 1.1rem}
     .signoff strong{font-weight:700;color:var(--paper)}
@@ -74,17 +76,17 @@
     <div class="shade" aria-hidden="true"></div>
     <section class="note archive" aria-labelledby="archive-title">
       <a class="brand" href="/" aria-label="STEMMechanics home"><img src="/finale/assets/stemmechanics-logo.png" width="2047" height="364" alt="STEMMechanics"></a>
-      <h1 id="archive-title">Minecraft World Archive</h1>
-      <p>From Cairns Minecraft to STEMCraft, these were worlds we built together. Revisit old builds, explore what others made, or keep building in your own copy.</p>
+      <h1 id="archive-title">{{ $copy['archive_title'] }}</h1>
+      @if($copy['archive_intro'] !== '')<p class="copy">{{ $copy['archive_intro'] }}</p>@endif
       <section class="archives" id="stemcraft" aria-labelledby="stemcraft-title">
-        <h2 id="stemcraft-title">STEMCraft</h2>
-        <p>The world files aren’t available yet. When they’re ready, each download will show the Minecraft edition and version you’ll need.</p>
-        <p>Some server features, like custom items and minigames, may not work in your own copy.</p>
+        <h2 id="stemcraft-title">{{ $copy['stemcraft_heading'] }}</h2>
+        @if($copy['stemcraft_availability'] !== '')<p class="copy">{{ $copy['stemcraft_availability'] }}</p>@endif
+        @if($copy['stemcraft_compatibility'] !== '')<p class="copy">{{ $copy['stemcraft_compatibility'] }}</p>@endif
         <!-- Add only tested, cleaned exports: name, edition, version, size and URL. -->
       </section>
       <section class="archives" id="cairns-minecraft" aria-labelledby="cairns-title">
-        <h2 id="cairns-title">Cairns Minecraft</h2>
-        <p>Cairns Minecraft ran from 2016 to 2022. These downloads preserve the worlds from the original community.</p>
+        <h2 id="cairns-title">{{ $copy['cairns_heading'] }}</h2>
+        @if($copy['cairns_intro'] !== '')<p class="copy">{{ $copy['cairns_intro'] }}</p>@endif
         <ul class="worlds"><li class="world"><h3>Creative worlds</h3><p>3.59 GB · The Creative maps without the server software.</p><div class="world-links"><a href="/downloads/2205-cm-creative.zip" aria-label="Download Creative worlds">Download ZIP</a><a href="magnet:?xt=urn:btih:c31a0ef36de080a6e4b5c171209e96fb4deea000&amp;xt=urn:btmh:12200a49cb3c3a6572bda5fa6add661330014ee26ef3e8013bd165541bb6d37e1103&amp;dn=2205-cm-creative.zip&amp;xl=3585899092&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce" aria-label="Torrent magnet link for Creative worlds">Torrent magnet link</a></div></li>
 <li class="world"><h3>Survival server archive</h3><p>6.09 GB · The original Survival server archive.</p><div class="world-links"><a href="/downloads/2103-cm-survival.zip" aria-label="Download Survival server archive">Download ZIP</a><a href="magnet:?xt=urn:btih:9c2be6e4b19feabe9aa2d2be9f043921dc1110a4&amp;xt=urn:btmh:122059a1af2b487f0ed600e62f2c6ad3baae748b4116c1c2b3728601d1bb39cb0763&amp;dn=2103-cm-survival.zip&amp;xl=6094337868&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce" aria-label="Torrent magnet link for Survival server archive">Torrent magnet link</a></div></li>
 <li class="world"><h3>Complete Creative server archive</h3><p>6.71 GB · The final Creative server export, including plugins and server software. Most players only need the Creative worlds download.</p><div class="world-links"><a href="/downloads/2205-cm-creative-complete.zip" aria-label="Download Complete Creative server archive">Download ZIP</a><a href="magnet:?xt=urn:btih:a5204ad169b365015c73f1519b3130dfbaa34fb7&amp;xt=urn:btmh:122077728dfa1f8fd2444eddcbd9b39cfa0d0b08ba4e27fe2c7c7039c86efb5f81a0&amp;dn=2205-cm-creative-complete.zip&amp;xl=6712439230&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce" aria-label="Torrent magnet link for Complete Creative server archive">Torrent magnet link</a></div></li></ul>

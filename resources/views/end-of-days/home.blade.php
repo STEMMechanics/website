@@ -1,3 +1,4 @@
+@php($copy = \App\Support\EndOfDaysCopy::content())
 <!doctype html>
 <html lang="en-AU">
 <head>
@@ -22,6 +23,7 @@
     h1{margin:0 0 clamp(1.2rem,2.7vw,2.25rem);font-size:inherit}
     .brand{display:inline-flex;align-items:center;width:min(100%,18rem);}
     .brand img{display:block;width:100%;height:auto}
+    .copy{white-space:pre-line;overflow-wrap:anywhere}
     p{margin:0 0 1rem;color:var(--muted)}
     .signoff{margin:0 0 1.1rem}
     .signoff strong{font-weight:700;color:var(--paper)}
@@ -56,11 +58,19 @@
     <div class="shade" aria-hidden="true"></div>
     <section class="note" aria-label="A note from James">
       <h1><span class="brand"><img src="/finale/assets/stemmechanics-logo.png" width="2047" height="364" alt="STEMMechanics"></span></h1>
-      <p>Over the past few years, I’ve had a lot of fun making things and running STEM workshops with kids and communities across Queensland. Thanks to everyone who took part or helped make those sessions happen.</p>
-      <p>From time to time, I may take on a project that’s a good fit. If you have something specific in mind, you’re welcome to get in touch.</p>
-      <p class="signoff">Thanks for stopping by,<br>- James</p>
-      <a href="mailto:james@stemmechanics.com.au">james@stemmechanics.com.au</a><br>
-      <a href="/minecraft">Minecraft World Archive</a>
+      @if($copy['farewell'] !== '')
+        <p class="copy">{{ $copy['farewell'] }}</p>
+      @endif
+      @if($copy['future_projects'] !== '')
+        <p class="copy">{{ $copy['future_projects'] }}</p>
+      @endif
+      @if($copy['signoff'] !== '')
+        <p class="copy signoff">{{ $copy['signoff'] }}</p>
+      @endif
+      @if(filter_var($copy['contact_email'], FILTER_VALIDATE_EMAIL))
+        <a href="mailto:{{ str_replace('%40', '@', rawurlencode($copy['contact_email'])) }}">{{ $copy['contact_email'] }}</a><br>
+      @endif
+      <a href="/minecraft">{{ $copy['archive_title'] }}</a>
     </section>
   </main>
 </body>

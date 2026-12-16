@@ -154,6 +154,53 @@ class EndOfDaysSiteTest extends TestCase
         $this->get('/up')->assertOk();
     }
 
+    public function test_admin_can_edit_both_pages_without_enabling_mode_or_changing_downloads(): void
+    {
+        $url = route('admin.site_option.end-of-days');
+        $save = route('admin.site_option.end-of-days.update');
+        $values = [
+            'farewell' => '<b>Thank you, Cairns!</b>',
+            'future_projects' => '',
+            'signoff' => "See you around,\nJames",
+            'contact_email' => 'workshops+farewell@example.com',
+            'archive_title' => 'Our Minecraft worlds',
+            'archive_intro' => 'A new archive introduction.',
+            'stemcraft_heading' => 'STEMCraft worlds',
+            'stemcraft_availability' => 'Export in progress.',
+            'cairns_heading' => 'Cairns Minecraft worlds',
+            'cairns_intro' => 'These are the original Cairns maps.',
+            'download_url' => 'https://example.com/unapproved.zip',
+        ];
+
+        $this->get($url)->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create())->put($save, $values)->assertForbidden();
+
+        $admin = User::factory()->create();
+        $admin->groups()->create(['slug' => 'admin']);
+        $this->actingAs($admin)->get($url)->assertOk()
+            ->assertSeeText('Farewell homepage')->assertSeeText('Minecraft archive')->assertSeeText('Save page text');
+        $this->putJson($save, array_replace($values, ['contact_email' => 'not an email']))
+            ->assertUnprocessable()->assertJsonValidationErrors('contact_email');
+        $this->put($save, $values)->assertRedirect($url);
+
+        $this->get('/')->assertOk()->assertDontSeeText('Thank you, Cairns!');
+        $this->get('/minecraft')->assertOk()
+            ->assertSeeText('Our Minecraft worlds')
+            ->assertSeeText('A new archive introduction.')
+            ->assertSeeText('Export in progress.')
+            ->assertSeeText('These are the original Cairns maps.')
+            ->assertSee('href="/downloads/2205-cm-creative.zip"', false)
+            ->assertDontSee('unapproved.zip');
+
+        $this->enableMode();
+        $this->get('/')->assertOk()
+            ->assertSee('&lt;b&gt;Thank you, Cairns!&lt;/b&gt;', false)
+            ->assertDontSee('<b>Thank you, Cairns!</b>', false)
+            ->assertDontSeeText('I may take on a project')
+            ->assertSee('mailto:workshops%2Bfarewell@example.com', false)
+            ->assertSeeText('Our Minecraft worlds');
+    }
+
     private function enableMode(): void
     {
         SiteOption::query()->create(['name' => EndOfDays::OPTION, 'value' => '1']);
