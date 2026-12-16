@@ -7,7 +7,11 @@
         <x-ui.dynamic-list name="admin-subscription-index">
 
         @unless($newsletterSendingEnabled)
-            <p class="mb-4 text-sm text-amber-800">Newsletter sending is turned off in <a class="underline" href="{{ route('admin.site_option.index', ['search' => \App\Support\NewsletterSending::ENABLED_OPTION]) }}">Site Options</a>.</p>
+            @if(\App\Support\EndOfDays::enabled())
+                <p class="mb-4 text-sm text-amber-800">End of Days is on. Newsletter sending is paused.</p>
+            @else
+                <p class="mb-4 text-sm text-amber-800">Newsletter sending is turned off in <a class="underline" href="{{ route('admin.site_option.index', ['search' => \App\Support\NewsletterSending::ENABLED_OPTION]) }}">Site Options</a>.</p>
+            @endif
         @endunless
         <x-ui.collection-controls class="my-5" />
         @if($subscriptions->isEmpty())

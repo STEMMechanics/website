@@ -27,7 +27,11 @@
         @if($newsletterSendingEnabled)
             <p class="mb-4 text-sm text-slate-500">Next release: {{ $newsletterReleaseAt->format('l j F, g:ia') }}.</p>
         @else
-            <p class="mb-4 text-sm text-amber-800">Newsletter sending is turned off in <a class="underline" href="{{ route('admin.site_option.index', ['search' => \App\Support\NewsletterSending::ENABLED_OPTION]) }}">Site Options</a>.</p>
+            @if(\App\Support\EndOfDays::enabled())
+                <p class="mb-4 text-sm text-amber-800">End of Days is on. Newsletter sending is paused.</p>
+            @else
+                <p class="mb-4 text-sm text-amber-800">Newsletter sending is turned off in <a class="underline" href="{{ route('admin.site_option.index', ['search' => \App\Support\NewsletterSending::ENABLED_OPTION]) }}">Site Options</a>.</p>
+            @endif
         @endif
         @unless($storeOpen)
             <p class="mb-4 text-sm text-slate-500">The public store is closed. Its products will not appear in this newsletter.</p>

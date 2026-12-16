@@ -14,6 +14,7 @@ use App\Models\Token;
 use App\Models\User;
 use App\Services\SecurityMonitor;
 use App\Support\AltchaTrust;
+use App\Support\EndOfDays;
 use App\Support\RememberedDeviceManager;
 use App\Support\SafeRedirect;
 use App\Support\ViewAsSession;
@@ -41,6 +42,10 @@ class AuthController extends Controller
     public function showLogin(Request $request): View|RedirectResponse
     {
         if (auth()->check()) {
+            if (EndOfDays::enabled() && $request->user()->isAdmin()) {
+                return redirect()->route('admin.dashboard');
+            }
+
             return redirect()->action([HomeController::class, 'index']);
         }
 
@@ -50,7 +55,7 @@ class AuthController extends Controller
         }
 
         $rememberedUser = $this->rememberedDeviceManager->resolveRememberedUser($request);
-        if ($rememberedUser) {
+        if ($rememberedUser && EndOfDays::allowsLogin($rememberedUser)) {
             return $this->loginByUser(
                 $rememberedUser,
                 ['url' => session()->pull('url.intended', null)],
@@ -323,7 +328,7 @@ class AuthController extends Controller
 
         if ($token) {
             $user = $token->user;
-            if ($user instanceof User && Token::query()->whereKey($token->getKey())->delete() === 1) {
+            if ($user instanceof User && EndOfDays::allowsLogin($user) && Token::query()->whereKey($token->getKey())->delete() === 1) {
 
                 return $this->loginByUser($user, $token->data, identityVerified: true);
             }
@@ -356,6 +361,10 @@ class AuthController extends Controller
         bool $mfaVerified = false,
         bool $identityVerified = false
     ) {
+        if (! EndOfDays::allowsLogin($user)) {
+            return redirect()->route('login');
+        }
+
         $url = null;
         if (isset($data['url']) && $data['url']) {
             $url = $data['url'];
@@ -616,7 +625,9 @@ class AuthController extends Controller
 
         $query = User::query()->whereNull('anonymized_at');
         if (filter_var($identifier, FILTER_VALIDATE_EMAIL)) {
-            return $query->where('email', strtolower($identifier))->first();
+            $user = $query->where('email', strtolower($identifier))->first();
+
+            return $user && EndOfDays::allowsLogin($user) ? $user : null;
         }
 
         return null;

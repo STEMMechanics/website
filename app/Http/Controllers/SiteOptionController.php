@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MinecraftArchiveDownload;
 use App\Models\SiteOption;
 use App\Services\Finance\ProductCostAllocation;
 use App\Services\NewsletterWorkshopSelectionService;
@@ -9,8 +10,10 @@ use App\Services\OnlineVisitors;
 use App\Services\ProductRecipeService;
 use App\Services\ServerMaintenanceService;
 use App\Services\SiteListControls;
+use App\Support\EndOfDaysCopy;
 use App\Support\HomeHero;
 use App\Support\ListPageSize;
+use App\Support\MinecraftArchiveFiles;
 use App\Support\NewsletterSending;
 use App\Support\RequestMemo;
 use App\Support\ShopShippingSettings;
@@ -29,7 +32,7 @@ class SiteOptionController extends Controller
     {
         SiteOption::ensureDefaultOptionsExist();
 
-        $query = SiteOption::query();
+        $query = SiteOption::query()->where('name', '!=', EndOfDaysCopy::OPTION);
         $query->where('name', 'not like', 'moderation.%');
         $query->where('name', 'not like', 'minecraft.rcon-%');
         $query->where('name', 'not like', 'minecraft.management-%');
@@ -73,6 +76,36 @@ class SiteOptionController extends Controller
         SiteOption::updateOrCreate(['name' => HomeHero::OPTION], ['value' => json_encode($hero, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]);
 
         return redirect()->route('admin.site_option.hero')->with(['message' => 'Homepage settings updated.', 'message-title' => 'Changes saved', 'message-type' => 'success']);
+    }
+
+    public function endOfDays(MinecraftArchiveFiles $files): View
+    {
+        return view('admin.site-option.end-of-days', [
+            'groups' => EndOfDaysCopy::groups(),
+            'copy' => EndOfDaysCopy::content(),
+            'archiveFolderReady' => $files->ready(),
+            'unpublishedFiles' => $files->unpublished(),
+            'publishedFiles' => MinecraftArchiveDownload::query()->oldest()->get()->map(fn (MinecraftArchiveDownload $archive): array => [
+                'archive' => $archive,
+                'available' => $files->publishedPath($archive) !== null,
+            ]),
+        ]);
+    }
+
+    public function updateEndOfDays(Request $request): RedirectResponse
+    {
+        $data = $request->validate(EndOfDaysCopy::rules());
+        $copy = array_replace(EndOfDaysCopy::content(), array_map(fn ($value): string => (string) $value, $data));
+        SiteOption::query()->updateOrCreate(
+            ['name' => EndOfDaysCopy::OPTION],
+            ['value' => json_encode($copy, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
+        );
+
+        return redirect()->route('admin.site_option.end-of-days')->with([
+            'message' => 'Farewell and archive text updated.',
+            'message-title' => 'Changes saved',
+            'message-type' => 'success',
+        ]);
     }
 
     public function create(): View

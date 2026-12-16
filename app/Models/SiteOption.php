@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\AnalyticsIpFilter;
 use App\Services\ExternalBackupService;
+use App\Support\EndOfDays;
 use App\Support\HomeHero;
 use App\Support\NewsletterSending;
 use App\Support\RequestMemo;
@@ -59,6 +60,11 @@ class SiteOption extends Model
             HomeHero::OPTION => [
                 'value' => json_encode(HomeHero::defaults(), JSON_UNESCAPED_SLASHES),
                 'description' => 'Homepage hero image and text. Use Homepage settings for a live preview.',
+            ],
+            EndOfDays::OPTION => [
+                'value' => '0',
+                'description' => 'End-of-days mode: show the farewell and Minecraft archive, restrict sign-ins to administrators, and pause newsletters. Existing payment and fulfilment links and webhooks continue to work.',
+                'input_type' => 'boolean',
             ],
             'app.notice' => [
                 'value' => '',

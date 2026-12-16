@@ -17,7 +17,7 @@
         @else
             <x-slot:title>Sign in</x-slot:title>
             <x-slot:header>
-                <p>Enter the email address associated with your account</p>
+                <p>{{ \App\Support\EndOfDays::enabled() ? 'Sign-in is for administrators only.' : 'Enter the email address associated with your account' }}</p>
             </x-slot:header>
         @endif
         <x-ui.input
@@ -41,7 +41,9 @@
             small
         />
         <x-slot:footer>
-            <div class="text-xs">Don't have an account? <a href="{{ route('register') }}" class="link">Register</a></div>
+            @unless(\App\Support\EndOfDays::enabled())
+                <div class="text-xs">Don't have an account? <a href="{{ route('register') }}" class="link">Register</a></div>
+            @endunless
             <x-ui.button type="submit">Continue</x-ui.button>
         </x-slot:footer>
     </x-dialog>

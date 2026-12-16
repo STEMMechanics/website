@@ -4,6 +4,7 @@ use App\Http\Middleware\Admin;
 use App\Http\Middleware\ApplyViewAs;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\CanonicalHost;
+use App\Http\Middleware\EndOfDaysSite;
 use App\Http\Middleware\EnsureFullAccount;
 use App\Http\Middleware\EnsurePublicShopAvailable;
 use App\Http\Middleware\LogoutAnonymizedUser;
@@ -19,10 +20,13 @@ use App\Http\Middleware\TrackStoreCheckout;
 use App\Http\Middleware\TrustedIngress;
 use App\Services\SiteErrorNotificationService;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -58,6 +62,7 @@ return Application::configure(basePath: dirname(__DIR__))
             LogoutAnonymizedUser::class,
             RequirePrivilegedMfa::class,
             CanonicalHost::class,
+            EndOfDaysSite::class,
             TrackAnalytics::class,
             TrackStoreCheckout::class,
             ProfileRequests::class,
@@ -74,6 +79,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->render(function (NotFoundHttpException $exception, Request $request) {
+            if ($exception->getPrevious() instanceof ModelNotFoundException) {
+                return EndOfDaysSite::redirectMissingPublicModel($request);
+            }
+
+        });
+
         $exceptions->report(function (Throwable $exception): void {
             app(SiteErrorNotificationService::class)->notify(
                 $exception,
