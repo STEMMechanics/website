@@ -13,8 +13,8 @@ final class EndOfDaysCopy
     {
         return [
             'Farewell homepage' => [
-                'farewell' => ['label' => 'Farewell message', 'default' => 'Over the past few years, I’ve had a lot of fun making things and running STEM workshops with kids and communities across Queensland. Thanks to everyone who took part or helped make those sessions happen.', 'max' => 2400, 'type' => 'textarea'],
-                'future_projects' => ['label' => 'Future projects (optional)', 'default' => 'From time to time, I may take on a project that’s a good fit. If you have something specific in mind, you’re welcome to get in touch.', 'max' => 1200, 'type' => 'textarea'],
+                'farewell' => ['label' => 'Farewell message', 'default' => 'I’m closing the regular STEMMechanics workshop program and online store, and moving on to new adventures. Over the past four years, I’ve had a lot of fun making things and running workshops with kids and communities across Queensland. Thank you to everyone who joined in or helped make it happen.', 'max' => 2400, 'type' => 'textarea'],
+                'future_projects' => ['label' => 'Future projects (optional)', 'default' => 'I may still take on the occasional project that’s a good fit. You’re welcome to get in touch if you have something in mind, though I may not be able to reply to every message.', 'max' => 1200, 'type' => 'textarea'],
                 'signoff' => ['label' => 'Sign-off (optional)', 'default' => "Thanks for stopping by,\n- James", 'max' => 220, 'type' => 'textarea'],
                 'contact_email' => ['label' => 'Contact email (optional)', 'default' => 'james@stemmechanics.com.au', 'max' => 254, 'type' => 'email'],
             ],
