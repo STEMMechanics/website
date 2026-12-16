@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Support\EndOfDays;
 use Closure;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,25 +39,52 @@ final class EndOfDaysSite
             return $next($request);
         }
 
-        // Already-issued links remain usable but public discovery and new checkouts do not.
-        if ($request->routeIs(
-            'tickets.*', 'invoice.magic', 'invoice.magic.*', 'invoice.receipt.pdf', 'invoice.public.*',
-            'quote.magic.*', 'sponsor.manage.*', 'sponsor.invoice-request.complete',
-            'shop.order.tracking*', 'unsubscribe', 'workshop-interest-reminders.unsubscribe',
-        )) {
+        if (self::isRetainedRoute($request) || self::hasAdminAccess($request)) {
             return $next($request);
         }
 
-        // Let the route's own admin middleware handle sign-in, authorisation and MFA.
-        if (in_array('admin', $request->route()?->gatherMiddleware() ?? [], true)
-            || ($user?->isAdmin() && ! $request->attributes->has('view_as.admin'))) {
-            return $next($request);
-        }
-
-        if ($read && ! $request->expectsJson() && ! $request->is('downloads/*', 'livewire-*/*')) {
+        if (self::isPublicPageVisit($request)) {
             return redirect('/');
         }
 
         abort(404);
+    }
+
+    /**
+     * Laravel can raise a missing model before the web middleware reaches the mode gate.
+     * Use the same public-visibility policy without rewriting errors from retained routes.
+     */
+    public static function redirectMissingPublicModel(Request $request): ?RedirectResponse
+    {
+        if (! self::isPublicPageVisit($request) || self::isRetainedRoute($request)
+            || self::hasAdminAccess($request) || ! EndOfDays::enabled()) {
+            return null;
+        }
+
+        return redirect('/')->header('Cache-Control', 'private, no-store');
+    }
+
+    private static function isPublicPageVisit(Request $request): bool
+    {
+        return ($request->isMethod('GET') || $request->isMethod('HEAD'))
+            && ! $request->expectsJson()
+            && ! $request->is('downloads/*', 'livewire-*/*');
+    }
+
+    private static function isRetainedRoute(Request $request): bool
+    {
+        // Already-issued links remain usable but public discovery and new checkouts do not.
+        return $request->routeIs(
+            'tickets.*', 'invoice.magic', 'invoice.magic.*', 'invoice.receipt.pdf', 'invoice.public.*',
+            'quote.magic.*', 'sponsor.manage.*', 'sponsor.invoice-request.complete',
+            'shop.order.tracking*', 'unsubscribe', 'workshop-interest-reminders.unsubscribe',
+        );
+    }
+
+    private static function hasAdminAccess(Request $request): bool
+    {
+        // Let the route's own admin middleware handle sign-in, authorisation and MFA.
+        return in_array('admin', $request->route()?->gatherMiddleware() ?? [], true)
+            || ($request->user()?->isAdmin() && ! $request->attributes->has('view_as.admin'));
     }
 }

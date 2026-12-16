@@ -20,10 +20,13 @@ use App\Http\Middleware\TrackStoreCheckout;
 use App\Http\Middleware\TrustedIngress;
 use App\Services\SiteErrorNotificationService;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -76,6 +79,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->render(function (NotFoundHttpException $exception, Request $request) {
+            if ($exception->getPrevious() instanceof ModelNotFoundException) {
+                return EndOfDaysSite::redirectMissingPublicModel($request);
+            }
+
+        });
+
         $exceptions->report(function (Throwable $exception): void {
             app(SiteErrorNotificationService::class)->notify(
                 $exception,

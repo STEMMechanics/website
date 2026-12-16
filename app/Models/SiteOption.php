@@ -63,7 +63,7 @@ class SiteOption extends Model
             ],
             EndOfDays::OPTION => [
                 'value' => '0',
-                'description' => 'End-of-days mode: show the farewell and Minecraft archive, and restrict sign-ins to administrators. Existing payment and fulfilment links and webhooks continue to work.',
+                'description' => 'End-of-days mode: show the farewell and Minecraft archive, restrict sign-ins to administrators, and pause newsletters. Existing payment and fulfilment links and webhooks continue to work.',
                 'input_type' => 'boolean',
             ],
             'app.notice' => [

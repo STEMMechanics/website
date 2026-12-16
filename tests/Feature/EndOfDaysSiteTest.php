@@ -24,6 +24,7 @@ class EndOfDaysSiteTest extends TestCase
     {
         $this->get('/')->assertOk()->assertDontSee('A note from James', false);
         $this->get('/cairns-minecraft')->assertOk();
+        $this->get('/workshops/123412321')->assertNotFound();
 
         $admin = User::factory()->create();
         $admin->groups()->create(['slug' => 'admin']);
@@ -57,12 +58,17 @@ class EndOfDaysSiteTest extends TestCase
             ->assertSee('/downloads/2103-cm-survival.zip')
             ->assertDontSee('<nav', false);
 
-        foreach (['/cairns-minecraft', '/cairnsminecraft/anything', '/stemcraft/server', '/stemcraft-news'] as $path) {
+        foreach (['/cairns-minecraft', '/cairns-minecraft/cats', '/cairnsminecraft/anything', '/stemcraft/server', '/stemcraft-news'] as $path) {
             $this->get($path)->assertRedirect('/minecraft');
         }
         foreach (['/workshops', '/store', '/sponsor', '/register', '/unknown-old-page', '/sitemap.xml'] as $path) {
             $this->get($path)->assertRedirect('/');
         }
+        $this->get('/workshops/123412321')->assertRedirect('/');
+        $this->head('/workshops/123412321')->assertRedirect('/');
+        $this->getJson('/workshops/123412321')->assertNotFound();
+        $this->get('/pay/123412321')->assertNotFound();
+        $this->get('/downloads/not-published.zip')->assertNotFound();
         $this->post('/register')->assertNotFound();
         $this->post('/sponsor/checkout')->assertNotFound();
     }

@@ -16,6 +16,7 @@ use App\Models\Workshop;
 use App\Services\NewsletterAiContext;
 use App\Services\NewsletterProductSelectionService;
 use App\Services\WeeklyWorkplanService;
+use App\Support\EndOfDays;
 use App\Support\NewsletterSending;
 use App\Support\RequestMemo;
 use App\Support\ShopAvailability;
@@ -135,6 +136,34 @@ class NewsletterAvailabilityTest extends TestCase
 
         (new SendEmail('customer@example.com', new UserWelcome('customer@example.com')))->handle();
         $this->assertDatabaseHas('sent_emails', ['recipient' => 'customer@example.com', 'status' => 'sent']);
+    }
+
+    public function test_end_of_days_pauses_newsletters_without_overwriting_the_saved_switch(): void
+    {
+        $this->admin();
+        $this->setOption(NewsletterSending::ENABLED_OPTION, '1');
+        $queued = new SendEmail('subscriber@example.com', new UpcomingWorkshops('subscriber@example.com'));
+        $this->setOption(EndOfDays::OPTION, '1');
+
+        $this->get(route('admin.newsletter.index'))->assertOk()
+            ->assertSeeText('End of Days is on. Newsletter sending is paused.');
+        $this->from(route('admin.newsletter.index'))->post(route('admin.subscription.send-all-now'))
+            ->assertRedirect(route('admin.newsletter.index'))
+            ->assertSessionHas('message-title', 'Newsletter not sent');
+        $this->artisan('email:send')->expectsOutput('Newsletter sending is disabled.')->assertSuccessful();
+        $queued->handle();
+        $this->assertDatabaseCount('sent_emails', 0);
+
+        (new SendEmail('customer@example.com', new UserWelcome('customer@example.com')))->handle();
+        $this->assertDatabaseHas('sent_emails', ['recipient' => 'customer@example.com', 'status' => 'sent']);
+        $this->assertDatabaseHas('site_options', ['name' => NewsletterSending::ENABLED_OPTION, 'value' => '1']);
+
+        $this->setOption(EndOfDays::OPTION, '0');
+        $this->assertTrue(NewsletterSending::isEnabled());
+        $this->setOption(NewsletterSending::ENABLED_OPTION, '0');
+        $this->setOption(EndOfDays::OPTION, '1');
+        $this->setOption(EndOfDays::OPTION, '0');
+        $this->assertFalse(NewsletterSending::isEnabled());
     }
 
     private function setOption(string $name, string $value = '0'): void
