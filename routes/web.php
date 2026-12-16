@@ -200,6 +200,7 @@ Route::get('/api/stemcraft/status', [StemcraftStatusController::class, 'show'])-
 Route::redirect('/stemcraft/leaderboards', '/stemcraft', 301)->name('stemcraft.leaderboards');
 Route::redirect('/stemcraft/punishments', '/stemcraft', 301)->name('stemcraft.punishments');
 Route::redirect('/account/stemcraft', '/stemcraft/join', 301);
+Route::view('/minecraft', 'end-of-days.minecraft')->name('minecraft.archive');
 Route::get('/cairns-minecraft', [CairnsMinecraftController::class, 'index'])->name('cairns.minecraft');
 Route::match(['GET', 'POST'], 'unsubscribe/{email}', [SubscribeController::class, 'destroy'])->name('unsubscribe');
 Route::get('/tickets', [TicketController::class, 'showRequest'])->name('tickets.request');

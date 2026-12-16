@@ -151,9 +151,13 @@
     </div>
 @endif
 <x-ui.loading-progress />
-<x-navbar />
+@if(! \App\Support\EndOfDays::enabled() || auth()->user()?->isAdmin())
+    <x-navbar />
+@endif
 <div {{ $id ? 'id='.$id : '' }} class="grow">{{ $slot }}</div>
-<x-footer />
+@if(! \App\Support\EndOfDays::enabled() || auth()->user()?->isAdmin())
+    <x-footer />
+@endif
 <x-ui.flash-notifications />
 <x-admin.background-run-notice />
 @if(auth()->user()?->isAdmin() && !request()->routeIs('security.mfa.*') && (!config('security.admin_mfa_required') || auth()->user()->tfa_secret !== null))

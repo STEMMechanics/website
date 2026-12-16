@@ -4,6 +4,7 @@ use App\Http\Middleware\Admin;
 use App\Http\Middleware\ApplyViewAs;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\CanonicalHost;
+use App\Http\Middleware\EndOfDaysSite;
 use App\Http\Middleware\EnsureFullAccount;
 use App\Http\Middleware\EnsurePublicShopAvailable;
 use App\Http\Middleware\LogoutAnonymizedUser;
@@ -58,6 +59,7 @@ return Application::configure(basePath: dirname(__DIR__))
             LogoutAnonymizedUser::class,
             RequirePrivilegedMfa::class,
             CanonicalHost::class,
+            EndOfDaysSite::class,
             TrackAnalytics::class,
             TrackStoreCheckout::class,
             ProfileRequests::class,
