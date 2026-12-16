@@ -47,6 +47,8 @@ class EndOfDaysSiteTest extends TestCase
 
         $this->get('/')->assertOk()
             ->assertSee('mailto:james@stemmechanics.com.au', false)
+            ->assertSeeText('moving on to new adventures')
+            ->assertSeeText('I may not be able to reply to every message.')
             ->assertSee('href="/minecraft"', false)
             ->assertDontSee('<nav', false);
         $this->get('/minecraft')->assertOk()
@@ -196,7 +198,7 @@ class EndOfDaysSiteTest extends TestCase
         $this->get('/')->assertOk()
             ->assertSee('&lt;b&gt;Thank you, Cairns!&lt;/b&gt;', false)
             ->assertDontSee('<b>Thank you, Cairns!</b>', false)
-            ->assertDontSeeText('I may take on a project')
+            ->assertDontSeeText('I may still take on the occasional project')
             ->assertSee('mailto:workshops%2Bfarewell@example.com', false)
             ->assertSeeText('Our Minecraft worlds');
     }
