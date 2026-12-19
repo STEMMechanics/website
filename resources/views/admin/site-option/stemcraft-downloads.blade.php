@@ -12,6 +12,9 @@
                         <p class="text-sm text-slate-600">{{ $archive->filename }} · {{ $archive->edition }} {{ $archive->version }}</p>
                         @if($item['available'])
                             <a class="link text-sm" href="{{ route('minecraft.archive.download', $archive) }}">Published download</a>
+                            @if($archive->magnet_uri)
+                                <span class="text-sm text-slate-600">· Torrent link published</span>
+                            @endif
                         @else
                             <p class="text-sm text-amber-800">Unavailable: the ZIP is missing or has changed.</p>
                         @endif
@@ -47,6 +50,7 @@
                 </x-ui.select>
                 <x-ui.input name="version" label="Minecraft version" :value="old('version')" maxlength="40" required />
             </div>
+            <x-ui.input name="magnet_uri" label="Torrent magnet link (optional)" :value="old('magnet_uri')" maxlength="2048" />
             <x-ui.checkbox name="reviewed" label="I’ve checked the ZIP for private data and it’s ready to share publicly." value="1" required />
             <x-ui.button type="submit">Publish download</x-ui.button>
         </form>

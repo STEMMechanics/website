@@ -9,7 +9,7 @@ class MinecraftArchiveDownload extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['filename', 'title', 'edition', 'version', 'bytes', 'modified', 'inode'];
+    protected $fillable = ['filename', 'title', 'edition', 'version', 'magnet_uri', 'bytes', 'modified', 'inode'];
 
     protected function casts(): array
     {
