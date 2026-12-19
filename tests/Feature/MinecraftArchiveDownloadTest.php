@@ -39,7 +39,8 @@ class MinecraftArchiveDownloadTest extends TestCase
         $this->zip('Not reviewed.zip');
         $this->get('/minecraft')->assertOk()->assertSeeText('The world files aren’t available yet')
             ->assertDontSee('Creative World.zip')->assertDontSee('Not reviewed.zip');
-        $this->get('/minecraft/downloads/'.Str::uuid())->assertNotFound();
+        $this->get('/minecraft/downloads/Creative%20World.zip')->assertNotFound();
+        $this->get('/minecraft/downloads/Not%20reviewed.zip')->assertNotFound();
 
         $publish = route('admin.site_option.end-of-days.downloads.publish');
         $data = ['filename' => 'Creative World.zip', 'title' => 'STEMCraft Creative', 'edition' => 'Java', 'version' => '26.3', 'reviewed' => '1'];
@@ -61,7 +62,8 @@ class MinecraftArchiveDownloadTest extends TestCase
             ->assertRedirect(route('admin.site_option.end-of-days').'#stemcraft-downloads');
 
         $archive = MinecraftArchiveDownload::query()->sole();
-        $url = route('minecraft.archive.download', $archive);
+        $url = route('minecraft.archive.download', ['filename' => $archive->filename]);
+        $this->assertStringEndsWith('/minecraft/downloads/Creative%20World.zip', $url);
         $this->assertSame(filesize($path), $archive->bytes);
         $this->assertSame($magnet, $archive->magnet_uri);
         auth()->logout();
@@ -79,7 +81,9 @@ class MinecraftArchiveDownloadTest extends TestCase
             ->assertHeader('Content-Disposition', 'attachment; filename="Creative World.zip"')
             ->assertHeader('X-Accel-Redirect', '/_private_stemcraft_archives/Creative%20World.zip')
             ->assertContent('');
-        $this->get('/minecraft/downloads/'.Str::uuid())->assertNotFound()->assertHeaderMissing('X-Accel-Redirect');
+        $this->get('/minecraft/downloads/'.$archive->getKey())->assertNotFound()->assertHeaderMissing('X-Accel-Redirect');
+        $this->get('/minecraft/downloads/creative%20world.zip')->assertNotFound()->assertHeaderMissing('X-Accel-Redirect');
+        $this->get('/minecraft/downloads/Not%20reviewed.zip')->assertNotFound()->assertHeaderMissing('X-Accel-Redirect');
 
         $this->actingAs($admin)->delete(route('admin.site_option.end-of-days.downloads.unpublish', $archive))
             ->assertRedirect(route('admin.site_option.end-of-days').'#stemcraft-downloads');
@@ -103,7 +107,8 @@ class MinecraftArchiveDownloadTest extends TestCase
         $this->get('/minecraft')->assertOk()->assertDontSee('Torrent magnet link for Reviewed World');
         file_put_contents($path, 'replacement contents');
         config(['filesystems.disks.stemcraft-archives.accel_redirect' => true]);
-        $this->get(route('minecraft.archive.download', $archive))->assertNotFound()->assertHeaderMissing('X-Accel-Redirect');
+        $this->get(route('minecraft.archive.download', ['filename' => $archive->filename]))->assertNotFound()
+            ->assertHeaderMissing('X-Accel-Redirect');
         $this->get('/minecraft')->assertOk()->assertDontSeeText('Reviewed World');
         $this->get(route('admin.site_option.end-of-days'))->assertOk()->assertSeeText('the ZIP is missing or has changed');
     }

@@ -11,7 +11,7 @@
                         <p class="font-semibold">{{ $archive->title }}</p>
                         <p class="text-sm text-slate-600">{{ $archive->filename }} · {{ $archive->edition }} {{ $archive->version }}</p>
                         @if($item['available'])
-                            <a class="link text-sm" href="{{ route('minecraft.archive.download', $archive) }}">Published download</a>
+                            <a class="link text-sm" href="{{ route('minecraft.archive.download', ['filename' => $archive->filename]) }}">Published download</a>
                             @if($archive->magnet_uri)
                                 <span class="text-sm text-slate-600">· Torrent link published</span>
                             @endif
