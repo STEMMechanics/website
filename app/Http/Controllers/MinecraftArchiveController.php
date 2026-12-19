@@ -6,10 +6,12 @@ use App\Models\MinecraftArchiveDownload;
 use App\Support\MinecraftArchiveFiles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use ZipArchive;
 
 final class MinecraftArchiveController extends Controller
@@ -19,14 +21,24 @@ final class MinecraftArchiveController extends Controller
         return view('end-of-days.minecraft', ['downloads' => $files->published()]);
     }
 
-    public function download(MinecraftArchiveDownload $archive, MinecraftArchiveFiles $files): BinaryFileResponse
+    public function download(MinecraftArchiveDownload $archive, MinecraftArchiveFiles $files): BinaryFileResponse|Response
     {
         $path = $files->publishedPath($archive);
         abort_if($path === null, 404);
 
-        return response()->download($path, $archive->filename, [
+        $headers = [
             'Content-Type' => 'application/zip',
             'Cache-Control' => 'private, no-store',
+        ];
+
+        if (config('filesystems.disks.stemcraft-archives.accel_redirect')) {
+            return response('', 200, $headers + [
+                'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $archive->filename),
+                'X-Accel-Redirect' => '/_private_stemcraft_archives/'.rawurlencode($archive->filename),
+            ]);
+        }
+
+        return response()->download($path, $archive->filename, $headers + [
             'X-Accel-Buffering' => 'no',
         ])->setPrivate();
     }

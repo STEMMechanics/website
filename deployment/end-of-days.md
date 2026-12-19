@@ -10,4 +10,19 @@ In **Admin → Site Options**, set `app.end-of-days` to **On**. It defaults to *
 - Existing standalone ticket, invoice, signed quote and order links, and sponsor management/receipts remain open under their existing checks. This does not reopen the general customer account portal. Square and SMSFlow webhooks, health and security reporting remain live.
 - End of Days pauses scheduled, manual, test and already-queued newsletters without changing the saved newsletter switch. Receipts, booking emails and other transactional mail keep working. Turning End of Days off restores the previous newsletter setting. The mode does not stop recurring Square charges, send refunds or cancel workshops.
 
+## Optional Nginx archive delivery
+
+Laravel serves archive bytes by default. To let Nginx handle large ZIPs without occupying a PHP worker, mount the same **private** archive directory read-only in Nginx and configure this internal-only location (replace the example alias root with that mount):
+
+```nginx
+location ~ "^/_private_stemcraft_archives/(?<stemcraft_archive>[A-Za-z0-9][A-Za-z0-9 ._()\-]{0,179}\.[zZ][iI][pP])$" {
+    internal;
+    alias /path/to/private/stemcraft-worlds/$stemcraft_archive;
+    types {}
+    default_type application/zip;
+}
+```
+
+Verify the internal file URL is not publicly accessible and that the PHP upstream honors `X-Accel-Redirect`. Then enable `STEMCRAFT_ARCHIVE_ACCEL_REDIRECT=true` in Laravel’s server environment and rebuild its configuration cache. Keep the same public archive URL: Laravel still checks the published record and file identity on every request. Verify a public range request returns `206`, ZIP attachment headers and private/no-store caching. To revert to PHP streaming, disable the flag and rebuild the cache before removing the Nginx location.
+
 Before enabling publicly, confirm a working administrator sign-in with MFA, test an existing invoice/receipt and ticket link, and check an archive download and the next expected Square delivery. Purge any public HTML cached by the edge if necessary; do not cache signed or payment responses. To roll back, turn the same option off.

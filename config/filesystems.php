@@ -33,6 +33,7 @@ return [
         'stemcraft-archives' => [
             'driver' => 'local',
             'root' => env('STEMCRAFT_ARCHIVE_PATH', storage_path('app/archive/stemcraft-worlds')),
+            'accel_redirect' => (bool) env('STEMCRAFT_ARCHIVE_ACCEL_REDIRECT', false),
             'visibility' => 'private',
             'serve' => false,
         ],
