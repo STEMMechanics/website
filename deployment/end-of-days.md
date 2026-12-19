@@ -23,6 +23,6 @@ location ~ "^/_private_stemcraft_archives/(?<stemcraft_archive>[A-Za-z0-9][A-Za-
 }
 ```
 
-Verify the internal file URL is not publicly accessible and that the PHP upstream honors `X-Accel-Redirect`. Then enable `STEMCRAFT_ARCHIVE_ACCEL_REDIRECT=true` in Laravel’s server environment and rebuild its configuration cache. Keep the same public archive URL: Laravel still checks the published record and file identity on every request. Verify a public range request returns `206`, ZIP attachment headers and private/no-store caching. To revert to PHP streaming, disable the flag and rebuild the cache before removing the Nginx location.
+Verify the internal file URL is not publicly accessible and that the PHP upstream honors `X-Accel-Redirect`. Then enable `STEMCRAFT_ARCHIVE_ACCEL_REDIRECT=true` in Laravel’s server environment and rebuild its configuration cache. The public archive URL uses the exact ZIP filename, and Laravel still checks the published record and file identity on every request. Verify a public range request returns `206`, ZIP attachment headers and private/no-store caching. To revert to PHP streaming, disable the flag and rebuild the cache before removing the Nginx location.
 
 Before enabling publicly, confirm a working administrator sign-in with MFA, test an existing invoice/receipt and ticket link, and check an archive download and the next expected Square delivery. Purge any public HTML cached by the edge if necessary; do not cache signed or payment responses. To roll back, turn the same option off.

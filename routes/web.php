@@ -85,6 +85,7 @@ use App\Http\Middleware\ObserveSecurityDownloads;
 use App\Http\Middleware\RequireFreshSecurityMfa;
 use App\Http\Middleware\RequirePublicSponsorship;
 use App\Models\Workshop;
+use App\Support\MinecraftArchiveFiles;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('index');
@@ -202,7 +203,8 @@ Route::redirect('/stemcraft/leaderboards', '/stemcraft', 301)->name('stemcraft.l
 Route::redirect('/stemcraft/punishments', '/stemcraft', 301)->name('stemcraft.punishments');
 Route::redirect('/account/stemcraft', '/stemcraft/join', 301);
 Route::get('/minecraft', [MinecraftArchiveController::class, 'index'])->name('minecraft.archive');
-Route::get('/minecraft/downloads/{archive}', [MinecraftArchiveController::class, 'download'])->whereUuid('archive')->name('minecraft.archive.download');
+Route::get('/minecraft/downloads/{filename}', [MinecraftArchiveController::class, 'download'])
+    ->where('filename', MinecraftArchiveFiles::FILENAME_SEGMENT)->name('minecraft.archive.download');
 Route::get('/cairns-minecraft', [CairnsMinecraftController::class, 'index'])->name('cairns.minecraft');
 Route::match(['GET', 'POST'], 'unsubscribe/{email}', [SubscribeController::class, 'destroy'])->name('unsubscribe');
 Route::get('/tickets', [TicketController::class, 'showRequest'])->name('tickets.request');

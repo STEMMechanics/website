@@ -89,7 +89,7 @@
                 <h3>{{ $download->title }}</h3>
                 <p>Minecraft {{ $download->edition }} {{ $download->version }} · {{ \Illuminate\Support\Number::fileSize($download->bytes, precision: 2) }}</p>
                 <div class="world-links">
-                  <a href="{{ route('minecraft.archive.download', $download) }}" aria-label="Download {{ $download->title }}">Download ZIP</a>
+                  <a href="{{ route('minecraft.archive.download', ['filename' => $download->filename]) }}" aria-label="Download {{ $download->title }}">Download ZIP</a>
                   @if($download->magnet_uri)
                     <a href="{{ $download->magnet_uri }}" aria-label="Torrent magnet link for {{ $download->title }}">Torrent magnet link</a>
                   @endif

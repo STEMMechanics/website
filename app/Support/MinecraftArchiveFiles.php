@@ -7,7 +7,9 @@ use Illuminate\Support\Collection;
 
 final class MinecraftArchiveFiles
 {
-    private const FILENAME_PATTERN = '/\A[A-Za-z0-9][A-Za-z0-9 ._()\-]{0,179}\.zip\z/i';
+    public const FILENAME_SEGMENT = '[A-Za-z0-9][A-Za-z0-9 ._()\-]{0,179}\.[zZ][iI][pP]';
+
+    private const FILENAME_PATTERN = '/\A'.self::FILENAME_SEGMENT.'\z/';
 
     /** @return array{path: string, bytes: int, modified: int, inode: int}|null */
     public function file(string $filename): ?array

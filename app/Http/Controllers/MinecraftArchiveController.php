@@ -21,8 +21,11 @@ final class MinecraftArchiveController extends Controller
         return view('end-of-days.minecraft', ['downloads' => $files->published()]);
     }
 
-    public function download(MinecraftArchiveDownload $archive, MinecraftArchiveFiles $files): BinaryFileResponse|Response
+    public function download(string $filename, MinecraftArchiveFiles $files): BinaryFileResponse|Response
     {
+        $archive = MinecraftArchiveDownload::query()->where('filename', $filename)->firstOrFail();
+        abort_unless($archive->filename === $filename, 404);
+
         $path = $files->publishedPath($archive);
         abort_if($path === null, 404);
 
