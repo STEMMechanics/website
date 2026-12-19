@@ -38,6 +38,11 @@ final class MinecraftArchiveController extends Controller
             'title' => ['required', 'string', 'max:120'],
             'edition' => ['required', Rule::in(['Java', 'Bedrock'])],
             'version' => ['required', 'string', 'max:40'],
+            'magnet_uri' => ['bail', 'nullable', 'string', 'max:2048', function (string $attribute, string $value, \Closure $fail): void {
+                if (! self::validMagnetUri($value)) {
+                    $fail('Enter a BitTorrent magnet link with an info hash.');
+                }
+            }],
             'reviewed' => ['accepted'],
         ]);
 
@@ -58,6 +63,7 @@ final class MinecraftArchiveController extends Controller
             'title' => $data['title'],
             'edition' => $data['edition'],
             'version' => $data['version'],
+            'magnet_uri' => $data['magnet_uri'] ?? null,
             'bytes' => $file['bytes'],
             'modified' => $file['modified'],
             'inode' => $file['inode'],
@@ -71,6 +77,21 @@ final class MinecraftArchiveController extends Controller
         $archive->delete();
 
         return $this->notice('Download unpublished. The original ZIP is unchanged.');
+    }
+
+    private static function validMagnetUri(string $value): bool
+    {
+        if (! str_starts_with($value, 'magnet:?') || preg_match('/[\x00-\x20\x7f<>"\'#]/', $value) === 1) {
+            return false;
+        }
+
+        foreach (explode('&', substr($value, 8)) as $parameter) {
+            if (preg_match('/\Axt=urn:(?:btih:(?:[a-f0-9]{40}|[a-z2-7]{32})|btmh:1220[a-f0-9]{64})\z/i', rawurldecode($parameter)) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function notice(string $message): RedirectResponse

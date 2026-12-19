@@ -52,13 +52,21 @@ class MinecraftArchiveDownloadTest extends TestCase
             ->assertOk()->assertSeeText('Publish download')->assertSeeText('Creative World.zip');
         $this->postJson($publish, array_diff_key($data, ['reviewed' => true]))->assertUnprocessable()
             ->assertJsonValidationErrors('reviewed');
-        $this->post($publish, $data)->assertRedirect(route('admin.site_option.end-of-days').'#stemcraft-downloads');
+        foreach (['javascript:alert(1)', 'magnet:?dn=MissingHash.zip', 'magnet:?xt=urn:btih:too-short'] as $invalid) {
+            $this->postJson($publish, $data + ['magnet_uri' => $invalid])
+                ->assertUnprocessable()->assertJsonValidationErrors('magnet_uri');
+        }
+        $magnet = 'magnet:?xt=urn:btih:'.str_repeat('a', 40).'&dn=Creative%20World.zip';
+        $this->post($publish, $data + ['magnet_uri' => $magnet])
+            ->assertRedirect(route('admin.site_option.end-of-days').'#stemcraft-downloads');
 
         $archive = MinecraftArchiveDownload::query()->sole();
         $url = route('minecraft.archive.download', $archive);
         $this->assertSame(filesize($path), $archive->bytes);
+        $this->assertSame($magnet, $archive->magnet_uri);
         auth()->logout();
         $this->get('/minecraft')->assertOk()->assertSee($url, false)->assertSeeText('Minecraft Java 26.3')
+            ->assertSee('href="'.e($magnet).'"', false)
             ->assertDontSee('Not reviewed.zip')->assertDontSeeText('The world files aren’t available yet');
         $this->get($url)->assertOk()->assertDownload('Creative World.zip')->assertHeader('Content-Type', 'application/zip');
         $this->withHeader('Range', 'bytes=0-3')->get($url)
@@ -68,7 +76,7 @@ class MinecraftArchiveDownloadTest extends TestCase
             ->assertRedirect(route('admin.site_option.end-of-days').'#stemcraft-downloads');
         auth()->logout();
         $this->get($url)->assertNotFound();
-        $this->get('/minecraft')->assertOk()->assertDontSeeText('STEMCraft Creative');
+        $this->get('/minecraft')->assertOk()->assertDontSeeText('STEMCraft Creative')->assertDontSee(e($magnet), false);
         $this->assertFileExists($path);
     }
 
@@ -82,6 +90,8 @@ class MinecraftArchiveDownloadTest extends TestCase
         ])->assertRedirect(route('admin.site_option.end-of-days').'#stemcraft-downloads');
 
         $archive = MinecraftArchiveDownload::query()->sole();
+        $this->assertNull($archive->magnet_uri);
+        $this->get('/minecraft')->assertOk()->assertDontSee('Torrent magnet link for Reviewed World');
         file_put_contents($path, 'replacement contents');
         $this->get(route('minecraft.archive.download', $archive))->assertNotFound();
         $this->get('/minecraft')->assertOk()->assertDontSeeText('Reviewed World');
