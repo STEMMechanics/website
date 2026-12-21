@@ -84,7 +84,7 @@
                                             @csrf
                                             <x-ui.row-action label="Rollback database to this backup" icon="fa-solid fa-rotate-left" tone="neutral" type="submit" aria-label="Rollback database to this backup" />
                                         </form>
-                                        <x-ui.row-action label="Download" icon="fa-solid fa-download" tone="neutral" href="{{ route('admin.server.database.download', ['filename' => $backup['filename']]) }}" download="{{ $backup['filename'] }}" />
+                                        <x-ui.row-action label="Download" icon="fa-solid fa-download" tone="neutral" href="{{ route('admin.server.database.download', ['filename' => $backup['filename']]) }}" />
                                         <form method="POST" action="{{ route('admin.server.database.delete', ['filename' => $backup['filename']]) }}" data-sm-confirm="Delete this backup file? This cannot be undone." data-sm-confirm-button="Delete Backup">
                                             @csrf
                                             @method('DELETE')
