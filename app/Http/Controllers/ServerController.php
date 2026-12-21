@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Process\Process;
 
@@ -411,10 +412,27 @@ class ServerController extends Controller
 
         abort_unless(is_string($generatedRoot) && is_string($realPath) && str_starts_with($realPath, $generatedRoot.DIRECTORY_SEPARATOR) && is_file($realPath), 404);
 
+        // Only hand the exact run-owned file to the internal Nginx location, never an arbitrary path.
+        $filename = (string) $backupRun->getKey().'.zip';
+        if (config('filesystems.backup_archive_accel_redirect')
+            && Str::isUuid((string) $backupRun->getKey())
+            && $realPath === $generatedRoot.DIRECTORY_SEPARATOR.$filename) {
+            $fallbackName = str_replace('%', '', Str::ascii($name)) ?: 'backup.zip';
+
+            return response('', 200, [
+                'Content-Type' => 'application/zip',
+                'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $name, $fallbackName),
+                'Cache-Control' => 'private, no-store',
+                'X-Accel-Redirect' => '/_private_backup_zips/'.$filename,
+            ]);
+        }
+
         return response()->download($realPath, $name, [
             'Content-Type' => 'application/zip',
             'Accept-Ranges' => 'bytes',
             'Cache-Control' => 'private, no-store',
+            // Stream multi-gigabyte archives without filling the origin's FastCGI temp buffer.
+            'X-Accel-Buffering' => 'no',
         ]);
     }
 
