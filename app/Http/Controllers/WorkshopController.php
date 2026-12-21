@@ -3017,6 +3017,34 @@ class WorkshopController extends Controller
         ]);
     }
 
+    public function admin_ticket_attendee_options(Workshop $workshop, Request $request): JsonResponse
+    {
+        abort_unless((string) $workshop->registration === 'tickets', 404);
+
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:254']]);
+        $search = mb_strtolower(trim($validated['search'] ?? ''));
+        if (mb_strlen($search) < 3) {
+            return response()->json(['users' => []]);
+        }
+
+        $prefix = strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']);
+        $users = User::query()
+            ->whereNull('anonymized_at')
+            ->whereRaw("LOWER(email) LIKE ? ESCAPE '!'", [$prefix.'%'])
+            ->orderBy('email')
+            ->limit(8)
+            ->get(['id', 'email', 'firstname', 'surname', 'phone'])
+            ->map(fn (User $user): array => [
+                'id' => (string) $user->id,
+                'email' => (string) $user->email,
+                'firstname' => (string) $user->firstname,
+                'surname' => (string) $user->surname,
+                'phone' => (string) $user->phone,
+            ]);
+
+        return response()->json(['users' => $users]);
+    }
+
     public function admin_tickets_store(
         Request $request,
         Workshop $workshop,

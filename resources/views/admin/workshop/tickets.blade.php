@@ -323,22 +323,42 @@
                 <form method="POST" action="{{ route('admin.workshop.tickets.store', $workshop) }}" class="mt-4 space-y-4">
                     @csrf
 
-                    <div class="grid gap-4 md:grid-cols-2">
-                        <x-ui.select name="manual_ticket_type" label="Ticket Type">
-                            <option value="free" @selected(old('manual_ticket_type', 'free') === 'free')>Free ticket</option>
-                            <option value="reserve" @selected(old('manual_ticket_type') === 'reserve')>Reserve ticket (Pay at Door)</option>
-                        </x-ui.select>
+                    <x-ui.select name="manual_ticket_type" label="Ticket Type">
+                        <option value="free" @selected(old('manual_ticket_type', 'free') === 'free')>Free ticket</option>
+                        <option value="reserve" @selected(old('manual_ticket_type') === 'reserve')>Reserve ticket (Pay at Door)</option>
+                    </x-ui.select>
 
-                        <div class="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-600">
-                            Free tickets are created as active tickets with no invoice. Reserved tickets are created as pay-at-door tickets and generate an invoice.
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <div class="relative md:col-span-2">
+                            <x-ui.input type="email" id="manual-ticket-email" label="Email" name="email"
+                                value="{{ old('email') }}" x-model="ticketEmail" maxlength="254"
+                                info="Leave the name and phone blank to look up an existing account by email."
+                                role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="manual-ticket-email-matches"
+                                x-bind:aria-expanded="ticketMatchesOpen()"
+                                x-bind:aria-activedescendant="activeTicketMatchId()"
+                                x-on:input="scheduleTicketMatches($event.target.value)" x-on:blur="closeTicketMatches()"
+                                x-on:keydown.arrow-down="moveTicketMatch($event, 1)" x-on:keydown.arrow-up="moveTicketMatch($event, -1)"
+                                x-on:keydown.enter="confirmTicketMatch($event)" x-on:keydown.escape="escapeTicketMatches($event)" />
+                            <div id="manual-ticket-email-matches" role="listbox" aria-label="Matching accounts"
+                                x-show="ticketMatchesOpen()" x-cloak
+                                class="absolute z-40 -mt-4 max-h-60 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                                <template x-for="(user, index) in ticketMatches" x-bind:key="user.id">
+                                    <x-ui.button variant="plain" type="button" role="option" tabindex="-1"
+                                        x-bind:id="'manual-ticket-match-' + user.id"
+                                        x-bind:aria-selected="index === selectedTicketMatch"
+                                        x-bind:class="index === selectedTicketMatch ? 'bg-sky-100' : ''"
+                                        class="block w-full border-b border-gray-100 px-3 py-2 text-left text-sm last:border-0 hover:bg-sky-50"
+                                        x-on:mouseenter="selectedTicketMatch = index"
+                                        x-on:mousedown.prevent x-on:click="chooseTicketMatch(user)">
+                                        <span class="block text-gray-900" x-text="user.email"></span>
+                                        <span class="block text-xs text-gray-500" x-text="user.firstname + ' ' + user.surname"></span>
+                                    </x-ui.button>
+                                </template>
+                            </div>
                         </div>
-                    </div>
-
-                    <div class="grid gap-4 md:grid-cols-2">
-                        <x-ui.input label="First Name" name="firstname" value="{{ old('firstname') }}" />
-                        <x-ui.input label="Surname" name="surname" value="{{ old('surname') }}" />
-                        <x-ui.input type="email" label="Email" name="email" value="{{ old('email') }}" info="If this email matches an existing user, the ticket is linked to their account automatically." />
-                        <x-ui.input label="Phone" name="phone" value="{{ old('phone') }}" />
+                        <x-ui.input label="First Name" name="firstname" value="{{ old('firstname') }}" x-model="ticketFirstname" x-on:input="closeTicketMatches()" />
+                        <x-ui.input label="Surname" name="surname" value="{{ old('surname') }}" x-model="ticketSurname" x-on:input="closeTicketMatches()" />
+                        <x-ui.input label="Phone" name="phone" value="{{ old('phone') }}" x-model="ticketPhone" x-on:input="closeTicketMatches()" />
                     </div>
 
                     <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
@@ -589,6 +609,79 @@
 window.SM.whenAlpineReady(function () {
     Alpine.data('smCspAdminWorkshopTickets1', () => ({
                 createTicketOpen: @js($createTicketModalOpen),
+                ticketEmail: @js((string) old('email', '')),
+                ticketFirstname: @js((string) old('firstname', '')),
+                ticketSurname: @js((string) old('surname', '')),
+                ticketPhone: @js((string) old('phone', '')),
+                ticketMatches: [],
+                selectedTicketMatch: -1,
+                ticketMatchSequence: 0,
+                ticketMatchTimer: null,
+                canLookUpTicket() {
+                    return this.createTicketOpen && ![this.ticketFirstname, this.ticketSurname, this.ticketPhone]
+                        .some(value => value.trim() !== '');
+                },
+                ticketMatchesOpen() {
+                    return this.canLookUpTicket() && this.ticketMatches.length > 0;
+                },
+                activeTicketMatchId() {
+                    return this.ticketMatchesOpen() && this.selectedTicketMatch >= 0
+                        ? 'manual-ticket-match-' + this.ticketMatches[this.selectedTicketMatch].id
+                        : null;
+                },
+                closeTicketMatches() {
+                    clearTimeout(this.ticketMatchTimer);
+                    this.ticketMatchSequence++;
+                    this.ticketMatches = [];
+                    this.selectedTicketMatch = -1;
+                },
+                scheduleTicketMatches(value) {
+                    this.closeTicketMatches();
+                    const search = value.trim();
+                    if (!this.canLookUpTicket() || search.length < 3) return;
+                    const sequence = this.ticketMatchSequence;
+                    this.ticketMatchTimer = setTimeout(() => this.findTicketMatches(search, sequence), 300);
+                },
+                async findTicketMatches(search, sequence) {
+                    if (sequence !== this.ticketMatchSequence || !this.canLookUpTicket()) return;
+                    const url = new URL(@js(route('admin.workshop.tickets.attendee-options', $workshop, false)), window.location.origin);
+                    url.searchParams.set('search', search);
+                    try {
+                        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                        const data = response.ok ? await response.json() : { users: [] };
+                        if (sequence === this.ticketMatchSequence && this.canLookUpTicket()) {
+                            this.ticketMatches = data.users || [];
+                        }
+                    } catch {
+                        // Lookup is optional; manual ticket entry still works.
+                    }
+                },
+                moveTicketMatch(event, direction) {
+                    if (!this.ticketMatchesOpen()) return;
+                    event.preventDefault();
+                    this.selectedTicketMatch = this.selectedTicketMatch < 0
+                        ? (direction > 0 ? 0 : this.ticketMatches.length - 1)
+                        : (this.selectedTicketMatch + direction + this.ticketMatches.length) % this.ticketMatches.length;
+                    document.getElementById(this.activeTicketMatchId())?.scrollIntoView({ block: 'nearest' });
+                },
+                confirmTicketMatch(event) {
+                    if (!this.ticketMatchesOpen() || this.selectedTicketMatch < 0) return;
+                    event.preventDefault();
+                    this.chooseTicketMatch(this.ticketMatches[this.selectedTicketMatch]);
+                },
+                escapeTicketMatches(event) {
+                    if (!this.ticketMatchesOpen()) return;
+                    event.stopPropagation();
+                    this.closeTicketMatches();
+                },
+                chooseTicketMatch(user) {
+                    if (!this.canLookUpTicket()) return;
+                    this.ticketEmail = user.email;
+                    this.ticketFirstname = user.firstname;
+                    this.ticketSurname = user.surname;
+                    this.ticketPhone = user.phone;
+                    this.closeTicketMatches();
+                },
                 editModalOpen: false,
                 editFormAction: '',
                 editTicketLabel: '',
