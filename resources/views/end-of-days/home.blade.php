@@ -29,6 +29,12 @@
     .signoff strong{font-weight:700;color:var(--paper)}
     a{display:inline-block;max-width:100%;padding:.2rem 0;color:var(--link);text-underline-offset:.22em;overflow-wrap:anywhere}
     a:focus-visible{outline:2px solid var(--link);outline-offset:.25rem;border-radius:.1rem}
+    .gallery-link{position:fixed;z-index:2;right:max(1rem,calc(env(safe-area-inset-right) + .75rem));bottom:max(1rem,calc(env(safe-area-inset-bottom) + .75rem));
+      display:grid;place-items:center;width:3rem;height:3rem;padding:0;border:1px solid #fff9f077;border-radius:50%;color:var(--paper);background:#24170fe6;box-shadow:0 .35rem 1.25rem #10090480}
+    .gallery-link:is(:hover,:focus-visible){color:var(--link);background:#24170f;border-color:var(--link)}
+    .gallery-link:focus-visible{border-radius:50%}
+    .gallery-link svg{width:1.35rem;height:1.35rem}
+
     @media(max-width:62rem) and (min-width:46.01rem){
       .note{max-width:min(42vw,26rem)}
       .shade{background:linear-gradient(90deg,rgba(21,13,9,.96),rgba(26,16,10,.93) 31%,rgba(31,18,10,.80) 43%,rgba(31,18,10,.10) 77%)}
@@ -71,6 +77,11 @@
         <a href="mailto:{{ str_replace('%40', '@', rawurlencode($copy['contact_email'])) }}">{{ $copy['contact_email'] }}</a>
       @endif
     </section>
+    <a class="gallery-link" href="{{ route('end-of-days.portfolio', [], false) }}" aria-label="See what we made" title="See what we made">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m3 17 5-4 3 3 4.5-5 5.5 5"/>
+      </svg>
+    </a>
   </main>
 </body>
 </html>
