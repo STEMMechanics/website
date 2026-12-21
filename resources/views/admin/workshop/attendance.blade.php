@@ -115,29 +115,29 @@
     <x-mast :title="$workshop->title" backRoute="admin.workshop.index" backTitle="Workshops" :tabs="$workshopTabs">
         Workshop Attendance
         <x-slot:description>@include('admin.workshop.partials.mast-context', ['workshop' => $workshop])</x-slot:description>
-        <x-slot:actions>
-            <div class="flex w-full flex-col gap-2 sm:w-56">
-                <x-admin.workshop-public-page-action :workshop="$workshop" />
-                <x-ui.button color="mast" class="w-full" href="{{ route('admin.workshop.attendance.csv', [$workshop, 'session_id' => $courseSession['id'] ?? null]) }}">Export CSV</x-ui.button>
-                @if($isTicketedWorkshop)
-                    <x-ui.button color="mast" class="w-full gap-2" href="{{ route('admin.workshop.tickets.pdf', [$workshop, 'session_id' => $courseSession['id'] ?? null]) }}" target="_blank"><i class="fa-solid fa-print" aria-hidden="true"></i> Print sign-in sheet</x-ui.button>
-                    <x-ui.button color="mast" class="w-full" href="{{ route('admin.workshop.tickets', $workshop) }}">View Tickets</x-ui.button>
-                @else
-                    <x-ui.button color="mast" class="w-full" href="{{ route('admin.workshop.attendance', ['workshop' => $workshop, 'kiosk' => 1]) }}">Kiosk Sign-In Mode</x-ui.button>
-                @endif
-            </div>
-        </x-slot:actions>
     </x-mast>
 
     <x-container class="py-5 sm:py-8">
         <x-ui.dynamic-list name="admin-workshop-attendance">
+            <x-slot:presetActions>
+                <div role="group" aria-label="Attendance actions" data-attendance-actions class="flex flex-wrap items-center gap-2">
+                    <x-ui.row-action label="View public page (opens in a new tab)" icon="fa-solid fa-arrow-up-right-from-square" :href="route('workshop.show', $workshop)" target="_blank" rel="noopener noreferrer" />
+                    <x-ui.row-action label="Export CSV" icon="fa-solid fa-file-csv" :href="route('admin.workshop.attendance.csv', [$workshop, 'session_id' => $courseSession['id'] ?? null])" />
+                    @if($isTicketedWorkshop)
+                        <x-ui.row-action label="Print sign-in sheet (opens in a new tab)" icon="fa-solid fa-print" :href="route('admin.workshop.tickets.pdf', [$workshop, 'session_id' => $courseSession['id'] ?? null])" target="_blank" rel="noopener noreferrer" />
+                        <x-ui.row-action label="View tickets" icon="fa-solid fa-ticket" :href="route('admin.workshop.tickets', $workshop)" />
+                    @else
+                        <x-ui.row-action label="Kiosk sign-in mode" icon="fa-solid fa-tablet-screen-button" :href="route('admin.workshop.attendance', ['workshop' => $workshop, 'kiosk' => 1])" />
+                    @endif
+                </div>
+            </x-slot:presetActions>
         @if($isTicketedWorkshop)
             <div
                 x-data="smCspAdminWorkshopAttendance1"
                 x-init="initializeAttendance()"
                 x-on:keydown.escape.window="handleAttendanceEscape()"
             >
-                <h2 class="mb-3 text-lg font-semibold">Ticketed Attendance</h2>
+                <h2 class="mt-5 mb-3 text-lg font-semibold">Ticketed Attendance</h2>
                 @if($courseSession)
                     <form method="GET" class="max-w-xl">
                         <x-ui.select label="Course session" name="session_id" data-submit-on-change>

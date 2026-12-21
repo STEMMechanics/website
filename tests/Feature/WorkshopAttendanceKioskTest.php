@@ -259,6 +259,25 @@ class WorkshopAttendanceKioskTest extends TestCase
         $this->assertSame(['Booking Guardian', 'Account Guardian', ''], array_column(array_slice($rows, 1), 3));
     }
 
+    public function test_ticketed_attendance_puts_icon_actions_next_to_the_view_tabs(): void
+    {
+        $workshop = $this->createWorkshop('tickets');
+        $response = $this->actingAs($this->createAdminUser())
+            ->get(route('admin.workshop.attendance', $workshop))
+            ->assertOk();
+
+        $document = \Dom\HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+        $actions = $document->querySelector('[data-dynamic-list="admin-workshop-attendance"] [data-attendance-actions]');
+
+        $this->assertNotNull($actions);
+        $this->assertSame(4, $actions->querySelectorAll('a[aria-label][title]')->length);
+        $this->assertSame(route('workshop.show', $workshop), $actions->querySelector('[aria-label="View public page (opens in a new tab)"]')->getAttribute('href'));
+        $this->assertSame(route('admin.workshop.attendance.csv', $workshop), $actions->querySelector('[aria-label="Export CSV"]')->getAttribute('href'));
+        $this->assertSame(route('admin.workshop.tickets.pdf', $workshop), $actions->querySelector('[aria-label="Print sign-in sheet (opens in a new tab)"]')->getAttribute('href'));
+        $this->assertSame(route('admin.workshop.tickets', $workshop), $actions->querySelector('[aria-label="View tickets"]')->getAttribute('href'));
+        $response->assertSeeInOrder(['Including cancelled', 'data-attendance-actions', 'Ticketed Attendance'], false);
+    }
+
     public function test_ticketed_attendance_page_renders_payment_controls(): void
     {
         $admin = $this->createAdminUser();
