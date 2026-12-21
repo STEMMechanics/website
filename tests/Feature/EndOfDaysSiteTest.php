@@ -83,7 +83,9 @@ class EndOfDaysSiteTest extends TestCase
 
         $this->enableMode();
 
-        $this->get('/')->assertOk()->assertSee('href="/work"', false);
+        $this->get('/')->assertOk()->assertSee('href="/work"', false)
+            ->assertSee('class="gallery-link"', false)
+            ->assertSee('aria-label="See what we made"', false);
         $this->get('/work')->assertOk()
             ->assertSeeText('See what we made')
             ->assertSeeText('Operation Game')
@@ -93,8 +95,17 @@ class EndOfDaysSiteTest extends TestCase
             ->assertSeeText('micro:bit Rock Paper Scissors')
             ->assertSeeText('Piggy Strongholds')
             ->assertSee('href="/" aria-label="STEMMechanics home"', false)
+            ->assertSee('data-gallery-return', false)
+            ->assertSeeText('STEM Makers Day')
+            ->assertSeeText('LEGO Battle Bots')
+            ->assertDontSee('<header', false)
             ->assertDontSee('<nav', false)
             ->assertDontSee('/workshops/', false);
+        $photos = config('workshop_portfolio.photos');
+        $this->assertCount(60, $photos);
+        foreach ($photos as [, $filename]) {
+            $this->assertFileExists(public_path('finale/assets/work/'.$filename.'.webp'));
+        }
         $this->head('/work')->assertOk();
         $this->post('/work')->assertStatus(405);
     }

@@ -1,14 +1,4 @@
-@php
-    // Curated workshop photos, not a feed of attendance photos or unpublished media.
-    $projects = [
-        ['Operation Game', 'operation-game', 'A hand-drawn cardboard operation board wired to a battery.', 900, 675],
-        ['Popsicle Bridges', 'popsicle-bridges', 'A model truss bridge made with wooden craft sticks.', 900, 675],
-        ['Pinball Machines', 'pinball-machines', 'A tabletop pinball game made from a cardboard tray and found materials.', 900, 675],
-        ['Paper Speakers', 'paper-speakers', 'A folded paper speaker wired up beside a tablet on a workbench.', 675, 900],
-        ['micro:bit Rock Paper Scissors', 'microbit-rock-paper-scissors', 'A hand holds a lit micro:bit in front of the block code.', 900, 675],
-        ['Piggy Strongholds', 'piggy-strongholds', 'A folded paper house beside cut-outs of a pig and a wolf.', 900, 506],
-    ];
-@endphp
+@php($projects = config('workshop_portfolio.photos'))
 <!doctype html>
 <html lang="en-AU">
 <head>
@@ -20,36 +10,40 @@
     <style>
         @font-face{font-family:Poppins;src:url("/finale/assets/poppins-regular.woff2") format("woff2");font-weight:400;font-display:swap}
         @font-face{font-family:Poppins;src:url("/finale/assets/poppins-bold.woff2") format("woff2");font-weight:700;font-display:swap}
-        :root{color-scheme:dark;--background:#24170f;--paper:#fff9f0;--accent:#abebff}
+        :root{color-scheme:dark;--background:#18100c;--paper:#fff9f0;--accent:#abebff}
         *,*::before,*::after{box-sizing:border-box}
-        body{margin:0;background:radial-gradient(ellipse at 20% 0%,#4b311f 0,transparent 45rem),var(--background);color:var(--paper);font-family:Poppins,system-ui,sans-serif;line-height:1.6}
-        main{max-width:82rem;margin-inline:auto;padding:clamp(1.15rem,4vw,4rem)}
-        header{padding-block:clamp(.45rem,2vw,1.8rem) clamp(1rem,3.5vw,2.7rem)}
-        .brand{display:inline-block;width:min(100%,14rem);border-radius:.2rem}
-        .brand img{display:block;width:100%;height:auto}
-        h1{font-size:clamp(1.8rem,5vw,3.75rem);line-height:1.15;margin:1.25rem 0 0;letter-spacing:-.035em}
-        .wall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.7rem,1.4vw,1.2rem)}
-        figure{position:relative;margin:0;overflow:hidden;border-radius:.4rem;background:#36251b;border:1px solid #70543f}
-        figure img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover}
-        figcaption{padding:.65rem .8rem;color:var(--paper);font-weight:700;font-size:clamp(.85rem,1.8vw,1.06rem)}
-        .brand:focus-visible,figure:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
-        @media (max-width:59rem){.wall{grid-template-columns:repeat(2,minmax(0,1fr))}}
-        @media (max-width:30rem){.wall{grid-template-columns:1fr}}
-        @media (hover:hover) and (pointer:fine) and (min-width:48rem){
-            figcaption{position:absolute;inset:auto 0 0;padding:2.1rem 1rem .85rem;background:linear-gradient(transparent,#160f0a);opacity:0}
-            figure:hover figcaption,figure:focus figcaption{opacity:1}
+        body{margin:0;background:var(--background);color:var(--paper);font-family:Poppins,system-ui,sans-serif;line-height:1.35}
+        .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+        .return-control{position:fixed;z-index:2;top:max(.75rem,env(safe-area-inset-top));left:max(.75rem,env(safe-area-inset-left));
+            display:inline-flex;align-items:center;gap:.75rem;min-height:2.75rem;padding:.5rem .8rem;color:var(--paper);background:#21160fee;
+            border:1px solid #fff9f050;border-radius:.45rem;box-shadow:0 .35rem 1.1rem #0007;text-decoration:none}
+        .return-control svg{width:1.2rem;height:1.2rem}
+        .return-control img{display:block;width:clamp(7.75rem,14vw,11rem);height:auto}
+        .return-control[data-hidden="true"]:not(:focus-visible):not(:hover){opacity:0;pointer-events:none}
+        .return-control:focus-visible,figure:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+        .wall{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+        figure{position:relative;margin:0;overflow:hidden;aspect-ratio:4/3;background:#36251b}
+        figure img{display:block;width:100%;height:100%;object-fit:cover}
+        figcaption{position:absolute;inset:auto 0 0;padding:1.5rem .65rem .5rem;background:linear-gradient(transparent,#160f0af5);
+            color:var(--paper);font-weight:700;font-size:clamp(.72rem,1.4vw,1rem);overflow-wrap:break-word}
+        @media (max-width:74rem){.wall{grid-template-columns:repeat(3,minmax(0,1fr))}}
+        @media (max-width:45rem){.wall{grid-template-columns:repeat(2,minmax(0,1fr))}}
+        @media (hover:hover) and (pointer:fine){
+            figcaption{opacity:0}
+            figure:is(:hover,:focus-visible) figcaption{opacity:1}
         }
-        @media (prefers-reduced-motion:no-preference){figcaption{transition:opacity .16s ease}}
+        @media (prefers-reduced-motion:no-preference){figcaption,.return-control{transition:opacity .18s ease}}
     </style>
 </head>
 <body>
+    <a class="return-control" href="/" aria-label="STEMMechanics home" title="Back to STEMMechanics home" data-gallery-return>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5m6-6-6 6 6 6"/>
+        </svg>
+        <img src="/finale/assets/stemmechanics-logo.png" width="2047" height="364" alt="">
+    </a>
     <main>
-        <header>
-            <a class="brand" href="/" aria-label="STEMMechanics home">
-                <img src="/finale/assets/stemmechanics-logo.png" width="2047" height="364" alt="STEMMechanics">
-            </a>
-            <h1>See what we made</h1>
-        </header>
+        <h1 class="sr-only">See what we made</h1>
         <section class="wall" aria-label="Workshop portfolio">
             @foreach($projects as [$name, $filename, $description, $width, $height])
                 <figure tabindex="0">
@@ -60,5 +54,40 @@
             @endforeach
         </section>
     </main>
+    <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
+        (() => {
+            const control = document.querySelector('[data-gallery-return]');
+            let previous = Math.max(0, window.scrollY);
+            let scrollingUp = false;
+            let pointerAtTop = false;
+            let frame = 0;
+            const update = () => {
+                frame = 0;
+                const current = Math.max(0, window.scrollY);
+                if (Math.abs(previous - current) >= 5) {
+                    scrollingUp = current < previous;
+                    previous = current;
+                }
+                control.dataset.hidden = String(current > 72 && !scrollingUp && !pointerAtTop);
+            };
+            const schedule = () => {
+                if (!frame) frame = window.requestAnimationFrame(update);
+            };
+            window.addEventListener('scroll', schedule, { passive: true });
+            window.addEventListener('pointermove', (event) => {
+                if (event.pointerType !== 'mouse') return;
+                const nearTop = event.clientY <= 80;
+                if (nearTop !== pointerAtTop) {
+                    pointerAtTop = nearTop;
+                    schedule();
+                }
+            }, { passive: true });
+            document.documentElement.addEventListener('pointerleave', () => {
+                pointerAtTop = false;
+                schedule();
+            });
+            update();
+        })();
+    </script>
 </body>
 </html>
