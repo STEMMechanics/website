@@ -47,7 +47,7 @@
         $shopCartCount = (int) ($shopCartPayload['summary']['item_count'] ?? 0);
         $isAdmin = (bool) ($navUser?->isAdmin() ?? false);
         $operationCounts = $isAdmin ? app(\App\Support\AdminBadgeCache::class)->remember('operations', fn () => [
-            'refunds' => \App\Models\SquareRefundOperation::whereIn('status', [\App\Models\SquareRefundOperation::STATUS_FAILED, \App\Models\SquareRefundOperation::STATUS_MANUAL_REQUIRED])->whereNull('notification_silenced_at')->count(),
+            'refunds' => \App\Models\SquareRefundOperation::whereIn('status', [\App\Models\SquareRefundOperation::STATUS_FAILED, \App\Models\SquareRefundOperation::STATUS_MANUAL_REQUIRED])->unfinished()->whereNull('notification_silenced_at')->count(),
             'orders' => \App\Models\StoreOrder::actionRequiredCount(),
             'sms' => \App\Models\InboundSms::where('provider', 'smsflow')->where('topic', 'sms.incoming')->whereNull('acknowledged_at')->count(),
         ]) : ['refunds' => 0, 'orders' => 0, 'sms' => 0];

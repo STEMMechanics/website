@@ -24,7 +24,9 @@
                         $invoice = $manualRefund->invoice;
                         $order = $invoice?->storeOrders?->first();
                         $payment = $manualRefund->customerPayment;
-                        $statusKey = (string) $manualRefund->status;
+                        $statusKey = $manualRefund->isResolvedByCreditReuse()
+                            ? \App\Models\SquareRefundOperation::STATUS_COMPLETED
+                            : (string) $manualRefund->status;
                         $statusLabel = match ($statusKey) {
                             \App\Models\SquareRefundOperation::STATUS_PENDING => 'Pending',
                             \App\Models\SquareRefundOperation::STATUS_COMPLETED => 'Completed',
@@ -55,7 +57,7 @@
                         $orderUrl = $order ? route('admin.shop.order.edit', $order) : null;
                         $markCompletedUrl = route('admin.payment.refunds.complete', $manualRefund);
                         $silenceAlertUrl = route($alertSilenced ? 'admin.payment.refunds.restore-alert' : 'admin.payment.refunds.silence-alert', $manualRefund);
-                        $refundAmount = round(((int) $manualRefund->requested_cents) / 100, 2);
+                        $refundAmount = round($manualRefund->unresolvedCents() / 100, 2);
                         $refundReceivedOn = now()->format('Y-m-d\TH:i');
                         $refundPaymentId = (int) data_get($manualRefund->payload, 'manual_refund.refund_payment_id', 0);
                         if ($refundPaymentId <= 0 && $payment) {
@@ -126,7 +128,7 @@
                                         @endif
                                     </div>
                                 @endif
-                                @if(trim((string) $manualRefund->failure_message) !== '')
+                                @if($needsManualAction && trim((string) $manualRefund->failure_message) !== '')
                                     <div class="mt-1 text-xs text-amber-700">{{ $manualRefund->failure_message }}</div>
                                 @endif
                             </div>
@@ -136,6 +138,17 @@
                                 <div class="mt-1 font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
                                 @if((int) $manualRefund->refunded_cents > 0)
                                     <div class="text-xs text-gray-600">Refunded: {{ money(((int) $manualRefund->refunded_cents) / 100) }}</div>
+                                @endif
+                                @if((int) $manualRefund->credit_reused_cents > 0)
+                                    <div class="text-xs font-medium text-gray-600">
+                                        Credit used: {{ money($manualRefund->credit_reused_cents / 100) }}
+                                        @foreach($manualRefund->credit_reuse_invoice_ids ?? [] as $creditInvoiceId)
+                                            <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoiceId) }}">View invoice</a>
+                                        @endforeach
+                                    </div>
+                                    @if($needsManualAction)
+                                        <div class="text-xs text-gray-600">Still to resolve: {{ money($refundAmount) }}</div>
+                                    @endif
                                 @endif
                                 @if($resolutionLabel !== '')
                                     <div class="mt-1 text-xs font-medium text-gray-600">{{ $resolutionLabel }}</div>
@@ -170,60 +183,62 @@
                             @endif
                         </x-ui.row-actions>
 
-                        <div
-                            x-cloak
-                            x-show="refundModalOpen"
-                            x-on:keydown.escape.window="refundModalOpen = false"
-                            class="fixed inset-0 z-220 flex items-center justify-center p-4"
-                            role="dialog"
-                            aria-modal="true"
-                        >
-                            <div class="absolute inset-0 bg-black/40" x-on:click="refundModalOpen = false"></div>
-                            <div class="relative w-full max-w-2xl rounded-xl bg-white p-5 shadow-xl">
-                                <div class="mb-4 flex items-start justify-between gap-4">
-                                    <div>
-                                        <h3 class="text-lg font-semibold text-gray-950">Record manual refund</h3>
-                                        <p class="text-sm text-gray-600">Mark this item complete and record the actual refund details.</p>
+                        @if($needsManualAction)
+                            <div
+                                x-cloak
+                                x-show="refundModalOpen"
+                                x-on:keydown.escape.window="refundModalOpen = false"
+                                class="fixed inset-0 z-220 flex items-center justify-center p-4"
+                                role="dialog"
+                                aria-modal="true"
+                            >
+                                <div class="absolute inset-0 bg-black/40" x-on:click="refundModalOpen = false"></div>
+                                <div class="relative w-full max-w-2xl rounded-xl bg-white p-5 shadow-xl">
+                                    <div class="mb-4 flex items-start justify-between gap-4">
+                                        <div>
+                                            <h3 class="text-lg font-semibold text-gray-950">Record manual refund</h3>
+                                            <p class="text-sm text-gray-600">Mark this item complete and record the actual refund details.</p>
+                                        </div>
+                                        <x-ui.button size="icon-small" aria-label="Close manual refund" variant="text" color="secondary" type="button"  x-on:click="refundModalOpen = false">
+                                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                        </x-ui.button>
                                     </div>
-                                    <x-ui.button size="icon-small" aria-label="Close manual refund" variant="text" color="secondary" type="button"  x-on:click="refundModalOpen = false">
-                                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                                    </x-ui.button>
+
+                                    <form
+                                        method="POST"
+                                        action="{{ $markCompletedUrl }}"
+                                        class="space-y-4"
+                                        x-data
+                                        x-on:submit.prevent="$el.submit()"
+                                    >
+                                        @csrf
+                                        <input type="hidden" name="amount" value="{{ number_format($refundAmount, 2, '.', '') }}">
+                                        <label class="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+                                            <x-ui.checkbox bare small name="leave_as_credit" value="1" x-model="leaveAsCredit" class="mt-1" />
+                                            <span>
+                                                <span class="block text-sm font-semibold text-gray-900">No refund, leave as account credit</span>
+                                                <span class="block text-xs text-gray-600">Use this when the amount should remain on the customer account instead of being paid out.</span>
+                                            </span>
+                                        </label>
+
+                                        <div x-show="!leaveAsCredit" x-cloak class="space-y-4">
+                                            <x-ui.select label="Refund Method" name="payment_method">
+                                                <option value="{{ \App\Models\Payment::PAYMENT_METHOD_CASH }}">Cash</option>
+                                                <option value="{{ \App\Models\Payment::PAYMENT_METHOD_BANK_TRANSFER }}" selected>Bank Transfer</option>
+                                            </x-ui.select>
+                                            <x-ui.input type="datetime-local" label="Refund Date/Time" name="received_on" value="{{ $refundReceivedOn }}" />
+                                            <x-ui.input label="Transfer / Cash Reference" name="reference" value="" info="Optional receipt number, transfer note, or cash reference." />
+                                        </div>
+                                        <x-ui.input label="Internal Notes" name="reason" value="{{ $defaultReason }}" />
+
+                                        <div class="flex justify-end gap-3 pt-1">
+                                            <x-ui.button type="button" color="secondary" x-on:click="refundModalOpen = false">Cancel</x-ui.button>
+                                            <x-ui.button type="submit" color="dark">Mark complete</x-ui.button>
+                                        </div>
+                                    </form>
                                 </div>
-
-                                <form
-                                    method="POST"
-                                    action="{{ $markCompletedUrl }}"
-                                    class="space-y-4"
-                                    x-data
-                                    x-on:submit.prevent="$el.submit()"
-                                >
-                                    @csrf
-                                    <input type="hidden" name="amount" value="{{ number_format($refundAmount, 2, '.', '') }}">
-                                    <label class="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
-                                        <x-ui.checkbox bare small name="leave_as_credit" value="1" x-model="leaveAsCredit" class="mt-1" />
-                                        <span>
-                                            <span class="block text-sm font-semibold text-gray-900">No refund, leave as account credit</span>
-                                            <span class="block text-xs text-gray-600">Use this when the amount should remain on the customer account instead of being paid out.</span>
-                                        </span>
-                                    </label>
-
-                                    <div x-show="!leaveAsCredit" x-cloak class="space-y-4">
-                                        <x-ui.select label="Refund Method" name="payment_method">
-                                            <option value="{{ \App\Models\Payment::PAYMENT_METHOD_CASH }}">Cash</option>
-                                            <option value="{{ \App\Models\Payment::PAYMENT_METHOD_BANK_TRANSFER }}" selected>Bank Transfer</option>
-                                        </x-ui.select>
-                                        <x-ui.input type="datetime-local" label="Refund Date/Time" name="received_on" value="{{ $refundReceivedOn }}" />
-                                        <x-ui.input label="Transfer / Cash Reference" name="reference" value="" info="Optional receipt number, transfer note, or cash reference." />
-                                    </div>
-                                    <x-ui.input label="Internal Notes" name="reason" value="{{ $defaultReason }}" />
-
-                                    <div class="flex justify-end gap-3 pt-1">
-                                        <x-ui.button type="button" color="secondary" x-on:click="refundModalOpen = false">Cancel</x-ui.button>
-                                        <x-ui.button type="submit" color="dark">Mark complete</x-ui.button>
-                                    </div>
-                                </form>
                             </div>
-                        </div>
+                        @endif
                     </div>
                 @endforeach
             </div>
@@ -244,7 +259,9 @@
                                 $invoice = $manualRefund->invoice;
                                 $order = $invoice?->storeOrders?->first();
                                 $payment = $manualRefund->customerPayment;
-                        $statusKey = (string) $manualRefund->status;
+                        $statusKey = $manualRefund->isResolvedByCreditReuse()
+                            ? \App\Models\SquareRefundOperation::STATUS_COMPLETED
+                            : (string) $manualRefund->status;
                         $statusLabel = match ($statusKey) {
                             \App\Models\SquareRefundOperation::STATUS_PENDING => 'Pending',
                             \App\Models\SquareRefundOperation::STATUS_COMPLETED => 'Completed',
@@ -275,7 +292,7 @@
                         $orderUrl = $order ? route('admin.shop.order.edit', $order) : null;
                         $markCompletedUrl = route('admin.payment.refunds.complete', $manualRefund);
                         $silenceAlertUrl = route($alertSilenced ? 'admin.payment.refunds.restore-alert' : 'admin.payment.refunds.silence-alert', $manualRefund);
-                        $refundAmount = round(((int) $manualRefund->requested_cents) / 100, 2);
+                        $refundAmount = round($manualRefund->unresolvedCents() / 100, 2);
                         $refundReceivedOn = now()->format('Y-m-d\TH:i');
                         $refundPaymentId = (int) data_get($manualRefund->payload, 'manual_refund.refund_payment_id', 0);
                         if ($refundPaymentId <= 0 && $payment) {
@@ -335,7 +352,7 @@
                                             @endif
                                         </div>
                                     @endif
-                                    @if(trim((string) $manualRefund->failure_message) !== '')
+                                    @if($needsManualAction && trim((string) $manualRefund->failure_message) !== '')
                                         <div class="mt-1 text-xs text-amber-700">{{ $manualRefund->failure_message }}</div>
                                     @endif
                                 </td>
@@ -343,6 +360,17 @@
                                     <div class="font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
                                 @if((int) $manualRefund->refunded_cents > 0)
                                     <div class="text-xs text-gray-600">Refunded: {{ money(((int) $manualRefund->refunded_cents) / 100) }}</div>
+                                @endif
+                                @if((int) $manualRefund->credit_reused_cents > 0)
+                                    <div class="text-xs font-medium text-gray-600">
+                                        Credit used: {{ money($manualRefund->credit_reused_cents / 100) }}
+                                        @foreach($manualRefund->credit_reuse_invoice_ids ?? [] as $creditInvoiceId)
+                                            <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoiceId) }}">View invoice</a>
+                                        @endforeach
+                                    </div>
+                                    @if($needsManualAction)
+                                        <div class="text-xs text-gray-600">Still to resolve: {{ money($refundAmount) }}</div>
+                                    @endif
                                 @endif
                                 @if($resolutionLabel !== '')
                                     <div class="mt-1 text-xs font-medium text-gray-600">{{ $resolutionLabel }}</div>
@@ -383,58 +411,60 @@
                                             </form>
                                         @endif
                                     </x-ui.row-actions>
-                                    <div
-                                        x-cloak
-                                        x-show="refundModalOpen"
-                                        x-on:keydown.escape.window="refundModalOpen = false"
-                                        class="fixed inset-0 z-220 flex items-center justify-center p-4"
-                                        role="dialog"
-                                        aria-modal="true"
-                                    >
-                                        <div class="absolute inset-0 bg-black/40" @click="refundModalOpen = false"></div>
-                                        <div class="relative w-full max-w-2xl rounded-xl bg-white p-5 shadow-xl">
-                                            <div class="mb-4 flex items-start justify-between gap-4">
-                                                <div>
-                                                    <h3 class="text-lg font-semibold text-gray-950">Record manual refund</h3>
-                                                    <p class="text-sm text-gray-600">Mark this item complete and record the actual refund details.</p>
+                                    @if($needsManualAction)
+                                        <div
+                                            x-cloak
+                                            x-show="refundModalOpen"
+                                            x-on:keydown.escape.window="refundModalOpen = false"
+                                            class="fixed inset-0 z-220 flex items-center justify-center p-4"
+                                            role="dialog"
+                                            aria-modal="true"
+                                        >
+                                            <div class="absolute inset-0 bg-black/40" @click="refundModalOpen = false"></div>
+                                            <div class="relative w-full max-w-2xl rounded-xl bg-white p-5 shadow-xl">
+                                                <div class="mb-4 flex items-start justify-between gap-4">
+                                                    <div>
+                                                        <h3 class="text-lg font-semibold text-gray-950">Record manual refund</h3>
+                                                        <p class="text-sm text-gray-600">Mark this item complete and record the actual refund details.</p>
+                                                    </div>
+                                                    <x-ui.row-action label="Close dialog" icon="fa-solid fa-xmark" tone="neutral" type="button" x-on:click="refundModalOpen = false" />
                                                 </div>
-                                                <x-ui.row-action label="Close dialog" icon="fa-solid fa-xmark" tone="neutral" type="button" x-on:click="refundModalOpen = false" />
+
+                                                <form
+                                                    method="POST"
+                                                    action="{{ $markCompletedUrl }}"
+                                                    class="space-y-4"
+                                                    x-data
+                                                    x-on:submit.prevent="$el.submit()"
+                                                >
+                                                    @csrf
+                                                    <input type="hidden" name="amount" value="{{ number_format($refundAmount, 2, '.', '') }}">
+                                                    <label class="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+                                                        <x-ui.checkbox bare small name="leave_as_credit" value="1" x-model="leaveAsCredit" class="mt-1" />
+                                                        <span>
+                                                            <span class="block text-sm font-semibold text-gray-900">No refund, leave as account credit</span>
+                                                            <span class="block text-xs text-gray-600">Use this when the amount should remain on the customer account instead of being paid out.</span>
+                                                        </span>
+                                                    </label>
+
+                                                    <div x-show="!leaveAsCredit" x-cloak class="space-y-4">
+                                                        <x-ui.select label="Refund Method" name="payment_method">
+                                                            <option value="{{ \App\Models\Payment::PAYMENT_METHOD_CASH }}">Cash</option>
+                                                            <option value="{{ \App\Models\Payment::PAYMENT_METHOD_BANK_TRANSFER }}" selected>Bank Transfer</option>
+                                                        </x-ui.select>
+                                                        <x-ui.input type="datetime-local" label="Refund Date/Time" name="received_on" value="{{ $refundReceivedOn }}" />
+                                                        <x-ui.input label="Transfer / Cash Reference" name="reference" value="" info="Optional receipt number, transfer note, or cash reference." />
+                                                    </div>
+                                                    <x-ui.input label="Internal Notes" name="reason" value="{{ $defaultReason }}" />
+
+                                                    <div class="flex justify-end gap-3 pt-1">
+                                                        <x-ui.button type="button" color="secondary" x-on:click="refundModalOpen = false">Cancel</x-ui.button>
+                                                        <x-ui.button type="submit" color="dark">Mark complete</x-ui.button>
+                                                    </div>
+                                                </form>
                                             </div>
-
-                                            <form
-                                                method="POST"
-                                                action="{{ $markCompletedUrl }}"
-                                                class="space-y-4"
-                                                x-data
-                                                x-on:submit.prevent="$el.submit()"
-                                            >
-                                                @csrf
-                                                <input type="hidden" name="amount" value="{{ number_format($refundAmount, 2, '.', '') }}">
-                                                <label class="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
-                                                    <x-ui.checkbox bare small name="leave_as_credit" value="1" x-model="leaveAsCredit" class="mt-1" />
-                                                    <span>
-                                                        <span class="block text-sm font-semibold text-gray-900">No refund, leave as account credit</span>
-                                                        <span class="block text-xs text-gray-600">Use this when the amount should remain on the customer account instead of being paid out.</span>
-                                                    </span>
-                                                </label>
-
-                                                <div x-show="!leaveAsCredit" x-cloak class="space-y-4">
-                                                    <x-ui.select label="Refund Method" name="payment_method">
-                                                        <option value="{{ \App\Models\Payment::PAYMENT_METHOD_CASH }}">Cash</option>
-                                                        <option value="{{ \App\Models\Payment::PAYMENT_METHOD_BANK_TRANSFER }}" selected>Bank Transfer</option>
-                                                    </x-ui.select>
-                                                    <x-ui.input type="datetime-local" label="Refund Date/Time" name="received_on" value="{{ $refundReceivedOn }}" />
-                                                    <x-ui.input label="Transfer / Cash Reference" name="reference" value="" info="Optional receipt number, transfer note, or cash reference." />
-                                                </div>
-                                                <x-ui.input label="Internal Notes" name="reason" value="{{ $defaultReason }}" />
-
-                                                <div class="flex justify-end gap-3 pt-1">
-                                                    <x-ui.button type="button" color="secondary" x-on:click="refundModalOpen = false">Cancel</x-ui.button>
-                                                    <x-ui.button type="submit" color="dark">Mark complete</x-ui.button>
-                                                </div>
-                                            </form>
                                         </div>
-                                    </div>
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach

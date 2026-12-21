@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -38,10 +39,31 @@ class SquareRefundOperation extends Model
     protected $casts = [
         'requested_cents' => 'integer',
         'refunded_cents' => 'integer',
+        'credit_reused_cents' => 'integer',
+        'credit_reuse_invoice_ids' => 'array',
         'payload' => 'array',
         'processed_at' => 'datetime',
         'notification_silenced_at' => 'datetime',
     ];
+
+    public function unresolvedCents(): int
+    {
+        return max(0, (int) $this->requested_cents - (int) $this->credit_reused_cents);
+    }
+
+    public function isResolvedByCreditReuse(): bool
+    {
+        return (int) $this->credit_reused_cents > 0 && $this->unresolvedCents() === 0;
+    }
+
+    public function scopeUnfinished(Builder $query): Builder
+    {
+        return $query->where('status', '!=', self::STATUS_COMPLETED)
+            ->where(function (Builder $query): void {
+                $query->where('credit_reused_cents', 0)
+                    ->orWhereColumn('credit_reused_cents', '<', 'requested_cents');
+            });
+    }
 
     public function invoice(): BelongsTo
     {
