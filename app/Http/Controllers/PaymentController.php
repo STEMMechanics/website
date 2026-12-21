@@ -727,6 +727,11 @@ class PaymentController extends Controller
         DB::transaction(function () use ($payment, $validated, $request): void {
             $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
             $this->ensureSquarePaymentIsNotIgnored($payment);
+            if ($payment->user_id && (string) $payment->user_id !== (string) $validated['user_id']
+                && $payment->hasProtectedAllocationHistory()) {
+                throw ValidationException::withMessages(['user_id' => 'The customer cannot change for payments with adjustment history.']);
+            }
+
             $payment->user_id = (string) $validated['user_id'];
             $payment->reference = $validated['reference'] ?? null;
             $payment->notes = $validated['notes'] ?? null;
@@ -1285,6 +1290,7 @@ class PaymentController extends Controller
     private function syncAllocations(Payment $payment, Request $request): void
     {
         $allocations = $this->extractAllocations($request);
+        $appendOnly = $payment->hasProtectedAllocationHistory();
         $totalAllocated = 0.0;
         $previousInvoiceIds = $payment->allocations()->pluck('invoice_id')->map(fn ($id) => (int) $id)->all();
 
@@ -1292,9 +1298,18 @@ class PaymentController extends Controller
             $totalAllocated += (float) $allocation['allocated_amount'];
         }
 
-        if ($totalAllocated > ((float) $payment->total_amount + 0.0001)) {
+        $availableAmount = (float) $payment->total_amount;
+        if ($appendOnly) {
+            $availableAmount = max(0, round($availableAmount
+                - (float) $payment->allocations()->sum('allocated_amount')
+                - (float) $payment->refunds()->sum('total_amount'), 2));
+        }
+
+        if ($totalAllocated > ($availableAmount + 0.0001)) {
             throw ValidationException::withMessages([
-                'allocations_json' => 'Allocated amount cannot exceed payment total amount.',
+                'allocations_json' => $appendOnly
+                    ? 'New allocations cannot exceed the unallocated payment balance.'
+                    : 'Allocated amount cannot exceed payment total amount.',
             ]);
         }
 
@@ -1314,7 +1329,11 @@ class PaymentController extends Controller
                 ]);
             }
 
-            $maxAllocatable = $invoice->outstandingAmount($payment->id);
+            if ($appendOnly && (string) $invoice->user_id !== (string) $payment->user_id) {
+                throw ValidationException::withMessages(['allocations_json' => 'New allocations must belong to the payment’s customer.']);
+            }
+
+            $maxAllocatable = $invoice->outstandingAmount($appendOnly ? null : $payment->id);
 
             if ((float) $requestedAmount > ($maxAllocatable + 0.0001)) {
                 throw ValidationException::withMessages([
@@ -1323,7 +1342,9 @@ class PaymentController extends Controller
             }
         }
 
-        $payment->allocations()->delete();
+        if (! $appendOnly) {
+            $payment->allocations()->delete();
+        }
         if (! empty($allocations)) {
             $payment->allocations()->createMany($allocations);
         }

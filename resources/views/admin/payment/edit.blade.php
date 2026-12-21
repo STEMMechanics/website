@@ -12,8 +12,9 @@
     $isIgnoredSquarePayment = (bool) ($squareIgnoreRecord ?? null);
     $canEditLinkage = ! $isRefundRecord && ! $isIgnoredSquarePayment;
     $canEditAllocations = $canEditLinkage;
+    $appendOnlyAllocations = isset($customerPayment) && $customerPayment->hasProtectedAllocationHistory();
     $existingLockedAllocations = isset($customerPayment)
-        ? (!$canEditAllocations
+        ? (!$canEditAllocations || $appendOnlyAllocations
             ? $customerPayment->allocations
             ->filter(fn ($allocation) => abs((float) $allocation->allocated_amount) > 0.0001 && ($allocation->invoice || $allocation->taxAdjustment))
             ->values()
@@ -60,7 +61,9 @@
             ],
         ])
         : collect();
-    $selectedUserId = (string) old('user_id', $customerPayment->user_id ?? ($prefillUserId ?? ''));
+    $selectedUserId = $appendOnlyAllocations && $customerPayment->user_id
+        ? (string) $customerPayment->user_id
+        : (string) old('user_id', $customerPayment->user_id ?? ($prefillUserId ?? ''));
     $manualRefundDefaultMethod = isset($customerPayment) && in_array((string) ($customerPayment->payment_method ?? ''), [
         \App\Models\Payment::PAYMENT_METHOD_CASH,
         \App\Models\Payment::PAYMENT_METHOD_BANK_TRANSFER,
@@ -73,7 +76,7 @@
     $highlightRefundId = (int) request()->query('highlight_refund', 0);
 
     if ($savedAllocations === null) {
-        $savedAllocations = isset($customerPayment) && $canEditAllocations
+        $savedAllocations = isset($customerPayment) && $canEditAllocations && ! $appendOnlyAllocations
             ? json_encode($customerPayment->allocations->map(fn ($allocation) => [
                 'invoice_id' => $allocation->invoice_id,
                 'allocated_amount' => $allocation->allocated_amount,
@@ -81,13 +84,14 @@
             : json_encode(isset($customerPayment) ? [] : ($initialAllocations ?? []));
     }
 
-    $invoiceViewUrls = collect($invoices ?? [])->mapWithKeys(function ($invoice) {
-        return [(string) $invoice->id => route('admin.invoice.edit', $invoice)];
-    })->all();
+    $invoiceViewUrls = collect($invoices ?? [])
+        ->concat(($customerPayment ?? null)?->allocations?->pluck('invoice')->filter() ?? collect())
+        ->mapWithKeys(fn ($invoice) => [(string) $invoice->id => route('admin.invoice.edit', $invoice)])
+        ->all();
     $invoiceRemainingLookup = collect($invoiceRemainingById ?? [])->mapWithKeys(function ($value, $key) {
         return [(string) $key => round((float) $value, 2)];
     })->all();
-    $selectedCustomerId = (string) old('user_id', $customerPayment->user_id ?? ($prefillUserId ?? ''));
+    $selectedCustomerId = $selectedUserId;
     $replacementDialogData = $replacementDialogData ?? [
         'headline' => 'Override EFTPOS payment?',
         'description' => 'Compare this payment with the matching EFTPOS transaction before replacing it.',
@@ -170,7 +174,7 @@
                 lookup-name="payment_user_lookup"
                 label="Customer"
                 info="Search by name/organisation/email. Select a customer for this payment."
-                :disabled="!$canEditLinkage"
+                :disabled="! $canEditLinkage || ($appendOnlyAllocations && (bool) $customerPayment->user_id)"
                 :mobile-stacked="true"
             />
 
@@ -246,6 +250,9 @@
                 @if($existingLockedAllocations->isNotEmpty())
                     <div class="mb-4">
                         <h4 class="font-semibold mb-2">Existing Allocations (Locked)</h4>
+                        @if($appendOnlyAllocations)
+                            <p class="mb-2 text-sm text-gray-600">This payment includes adjustments. Its existing allocations are preserved; any new allocation uses only the unallocated balance.</p>
+                        @endif
                         <div class="overflow-x-auto">
                             <x-ui.table variant="plain" table-class="w-full text-sm">
                                 <thead>
@@ -267,7 +274,7 @@
                                                     -
                                                 @endif
                                             </td>
-                                            <td class="py-2 pr-3 text-center!">Remaining: ${{ number_format((float) $allocation->allocated_amount, 2) }}</td>
+                                            <td class="py-2 pr-3 text-center!">{{ money((float) $allocation->allocated_amount) }}</td>
                                             <td class="text-center! py-2">
                                                 @if($allocation->taxAdjustment && $allocation->invoice)
                                                     <x-ui.row-action label="Open tax adjustment" icon="fa-solid fa-up-right-from-square" tone="neutral" href="{{ route('admin.tax_adjustment.edit', ['invoice' => $allocation->invoice, 'taxAdjustment' => $allocation->taxAdjustment]) }}" target="_blank" rel="noopener noreferrer" />
@@ -299,19 +306,19 @@
                             <x-ui.button variant="plain"
                                 type="button"
                                 class="sm-payment-invoice-picker disabled:bg-gray-100 bg-white mt-1 flex min-h-11 w-full items-center rounded-lg border border-gray-300 px-3 py-2 text-left text-sm text-gray-900 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-color"
-                                x-bind:aria-label="selectedInvoiceLabel() + (selectedInvoiceMeta() ? ' · ' + selectedInvoiceMeta() : '')"
-                                x-bind:title="selectedInvoiceMeta()"
+                                x-bind:aria-label="selectedInvoiceLabel(allocation) + (selectedInvoiceMeta(allocation) ? ' · ' + selectedInvoiceMeta(allocation) : '')"
+                                x-bind:title="selectedInvoiceMeta(allocation)"
                                 x-on:click="$SM.toggleDataAndCall($el, 'open', 'focusSearch')"
                                 :disabled="! $canEditAllocations"
                             >
                                 <div class="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                     <div class="flex min-w-0 flex-1 items-center gap-2">
-                                        <div class="min-w-0 whitespace-normal break-words font-medium sm:truncate" x-text="selectedInvoiceLabel()"></div>
-                                        <div class="hidden max-w-[40%] truncate text-xs text-gray-500 lg:block" x-show="selectedInvoiceMeta()" x-cloak x-text="selectedInvoiceMeta()"></div>
+                                        <div class="min-w-0 whitespace-normal break-words font-medium sm:truncate" x-text="selectedInvoiceLabel(allocation)"></div>
+                                        <div class="hidden max-w-[40%] truncate text-xs text-gray-500 lg:block" x-show="selectedInvoiceMeta(allocation)" x-cloak x-text="selectedInvoiceMeta(allocation)"></div>
                                     </div>
                                     <div class="flex shrink-0 items-center gap-2 text-xs text-gray-500">
-                                        <template x-if="currentInvoice()">
-                                            <span x-text="'Remaining: '+formatMoney($SM.get(currentInvoice(), 'remaining_amount', 0) || 0)"></span>
+                                        <template x-if="currentInvoice(allocation)">
+                                            <span x-text="'Remaining: '+formatMoney($SM.get(currentInvoice(allocation), 'remaining_amount', 0) || 0)"></span>
                                         </template>
                                         <i class="fa-solid fa-chevron-down text-[10px]" aria-hidden="true"></i>
                                     </div>
@@ -349,7 +356,7 @@
                                                 type="button"
                                                 class="text-xs font-semibold text-gray-600 hover:text-primary-color disabled:opacity-40"
                                                 x-show="allocation.invoice_id"
-                                                x-on:click.prevent="clearInvoice()"
+                                                x-on:click.prevent="clearInvoice(allocation)"
                                             >Clear selection</x-ui.button>
                                         </div>
                                     @endif
@@ -362,7 +369,7 @@
                                         <x-ui.button variant="plain"
                                             type="button"
                                             class="w-full border-b border-gray-100 px-4 py-3 text-left hover:bg-gray-50 last:border-b-0"
-                                            x-on:mousedown.prevent="selectInvoice(option)"
+                                            x-on:mousedown.prevent="selectInvoice(option, allocation, index)"
                                         >
                                             <div class="flex items-start justify-between gap-3">
                                                 <div class="min-w-0">
@@ -683,6 +690,7 @@ window.SM.whenAlpineReady(function () {
     Alpine.data('smCspAdminPaymentEdit1', () => ({
             selectedPaymentMethod: @js(old('payment_method', $customerPayment->payment_method ?? '')),
             bankTransferMethod: @js(\App\Models\Payment::PAYMENT_METHOD_BANK_TRANSFER),
+            appendOnlyPaymentBalance: @js($appendOnlyAllocations ? $unallocatedAmount : null),
             bankTransferCleared: @js(old('bank_transfer_cleared', isset($customerPayment) ? $customerPayment->cleared_at !== null : false)),
             allocations: (() => {
                 try {
@@ -771,6 +779,9 @@ window.SM.whenAlpineReady(function () {
                 this.serializeAllocations();
             },
             paymentTotal() {
+                if (this.appendOnlyPaymentBalance !== null) {
+                    return this.appendOnlyPaymentBalance;
+                }
                 const raw = this.$refs.totalAmountInput?.value ?? '0';
                 const value = parseFloat(String(raw).replace(',', '.'));
                 return Number.isFinite(value) ? value : 0;
@@ -858,15 +869,15 @@ window.SM.whenAlpineReady(function () {
                             focusSearch() {
                                 this.$nextTick(() => this.$refs.search?.focus());
                             },
-                            currentInvoice() {
+                            currentInvoice(allocation) {
                                 return this.selectedInvoiceOption(allocation.invoice_id);
                             },
-                            selectedInvoiceLabel() {
-                                const current = this.currentInvoice();
+                            selectedInvoiceLabel(allocation) {
+                                const current = this.currentInvoice(allocation);
                                 return current ? current.selection_label : 'Select invoice';
                             },
-                            selectedInvoiceMeta() {
-                                const current = this.currentInvoice();
+                            selectedInvoiceMeta(allocation) {
+                                const current = this.currentInvoice(allocation);
                                 if (!current) {
                                     return '';
                                 }
@@ -889,13 +900,13 @@ window.SM.whenAlpineReady(function () {
                                     return String(option?.search || '').toLowerCase().includes(needle);
                                 });
                             },
-                            selectInvoice(option) {
+                            selectInvoice(option, allocation, index) {
                                 allocation.invoice_id = option.id;
                                 this.open = false;
                                 this.query = '';
                                 this.autoFillAllocation(index);
                             },
-                            clearInvoice() {
+                            clearInvoice(allocation) {
                                 allocation.invoice_id = '';
                                 allocation.allocated_amount = '0.00';
                                 this.open = false;
