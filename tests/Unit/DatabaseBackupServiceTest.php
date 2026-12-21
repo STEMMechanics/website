@@ -55,4 +55,24 @@ class DatabaseBackupServiceTest extends TestCase
 
         $this->assertFileDoesNotExist($temporaryPath);
     }
+    public function test_restore_runs_pending_migrations_after_a_successful_import(): void
+    {
+        $originalConnection = config('database.default');
+        $path = tempnam(sys_get_temp_dir(), 'sql-restore-');
+
+        try {
+            config(['database.default' => 'mysql', 'database.connections.mysql.database' => 'test_restore',
+                'database.connections.mysql.username' => 'test_restore']);
+            $service = new DatabaseBackupService();
+            $client = new \ReflectionProperty($service, 'mysqlImportCommand');
+            $client->setValue($service, (new \Symfony\Component\Process\ExecutableFinder)->find('true'));
+            \Illuminate\Support\Facades\Artisan::shouldReceive('call')
+                ->once()->with('migrate', ['--database' => 'mysql', '--force' => true])->andReturn(0);
+
+            $service->restoreBackup($path);
+        } finally {
+            config(['database.default' => $originalConnection]);
+            @unlink($path);
+        }
+    }
 }
