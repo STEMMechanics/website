@@ -578,6 +578,44 @@ class AdminServerBackupTest extends TestCase
         @unlink($path);
     }
 
+    public function test_background_notices_do_not_offer_completed_zips_missing_from_this_server(): void
+    {
+        $admin = $this->createAdminUser();
+        $path = tempnam(sys_get_temp_dir(), 'backup-notice-');
+
+        try {
+            $base = [
+                'requested_by' => $admin->id,
+                'type' => ServerBackupRun::TYPE_BACKUP_ARCHIVE,
+                'status' => ServerBackupRun::STATUS_COMPLETED,
+                'finished_at' => now(),
+            ];
+            ServerBackupRun::query()->create($base + ['result' => ['archive_path' => $path.'.missing']]);
+            $available = ServerBackupRun::query()->create($base + ['result' => ['archive_path' => $path]]);
+
+            $this->actingAs($admin)->getJson(route('admin.server.background-runs'))
+                ->assertOk()
+                ->assertJsonCount(1, 'runs')
+                ->assertJsonPath('runs.0.id', $available->id);
+            $this->assertDatabaseCount('server_backup_runs', 2);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function test_database_import_returns_success_without_rendering_the_backups_page(): void
+    {
+        $this->mock(DatabaseBackupService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('restoreBackup')->once();
+        });
+        $upload = \Illuminate\Http\UploadedFile::fake()->createWithContent('backup.sql', 'SELECT 1;');
+
+        $this->actingAs($this->createAdminUser())
+            ->post(route('admin.server.database.import'), ['database_backup' => $upload], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertExactJson(['success' => true]);
+    }
+
     private function createAdminUser(): User
     {
         $user = User::factory()->create();

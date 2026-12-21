@@ -432,7 +432,8 @@
 
             xhr.open('POST', databaseImportForm.action, true);
             xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-            xhr.setRequestHeader('Accept', 'text/html,application/xhtml+xml');
+            xhr.setRequestHeader('Accept', 'application/json');
+            xhr.responseType = 'json';
             xhr.upload.addEventListener('progress', (event) => {
                 if (!event.lengthComputable || event.total <= 0) {
                     return;
@@ -446,7 +447,7 @@
             xhr.upload.addEventListener('load', showRestoringState);
             xhr.addEventListener('load', () => {
                 window.clearInterval(databaseImportElapsedTimer);
-                if (xhr.status >= 200 && xhr.status < 400) {
+                if (xhr.status >= 200 && xhr.status < 300 && xhr.response?.success === true) {
                     databaseImportProgressMessage.textContent = 'Import complete.';
                     databaseImportProgressDetail.textContent = 'The available database backup list has been updated.';
                     databaseImportProgressPercent.hidden = false;
@@ -461,7 +462,7 @@
                     return;
                 }
 
-                showImportFailure(`The server returned HTTP ${xhr.status}. Reload this page to check the result before trying again.`);
+                showImportFailure(xhr.response?.message || `The server returned HTTP ${xhr.status}. Reload this page to check the result before trying again.`);
             });
             xhr.addEventListener('error', () => {
                 showImportFailure('The connection was interrupted. Reload this page to check whether the import completed before trying again.');
