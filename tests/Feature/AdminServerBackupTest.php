@@ -274,7 +274,7 @@ class AdminServerBackupTest extends TestCase
     {
         config(['security.sensitive_action_mfa' => true]);
         $admin = $this->createAdminUser();
-        $admin->update(['tfa_secret' => 'JBSWY3DPEHPK3PXP']);
+        $admin->forceFill(['tfa_secret' => 'JBSWY3DPEHPK3PXP'])->save();
         $directory = storage_path('app/backups/generated');
         if (! is_dir($directory)) {
             mkdir($directory, 0775, true);
