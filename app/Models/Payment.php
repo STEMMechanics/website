@@ -215,6 +215,13 @@ class Payment extends Model
         };
     }
 
+    public function hasProtectedAllocationHistory(): bool
+    {
+        return $this->allocations()
+            ->where(fn ($query) => $query->whereNotNull('tax_adjustment_id')->orWhere('allocated_amount', '<', 0))
+            ->exists();
+    }
+
     public function isRefund(): bool
     {
         return (string) $this->kind === self::KIND_REFUND || $this->refund_of_payment_id !== null;

@@ -70,6 +70,7 @@
         return str_starts_with($key, 'ticket_ids')
             || str_starts_with($key, 'attended_ticket_ids')
             || str_starts_with($key, 'existing_payment_ids')
+            || $key === 'account_credit_amount'
             || str_starts_with($key, 'payments')
             || $key === 'mark_attended';
     });
@@ -114,29 +115,29 @@
     <x-mast :title="$workshop->title" backRoute="admin.workshop.index" backTitle="Workshops" :tabs="$workshopTabs">
         Workshop Attendance
         <x-slot:description>@include('admin.workshop.partials.mast-context', ['workshop' => $workshop])</x-slot:description>
-        <x-slot:actions>
-            <div class="flex w-full flex-col gap-2 sm:w-56">
-                <x-admin.workshop-public-page-action :workshop="$workshop" />
-                <x-ui.button color="mast" class="w-full" href="{{ route('admin.workshop.attendance.csv', [$workshop, 'session_id' => $courseSession['id'] ?? null]) }}">Export CSV</x-ui.button>
-                @if($isTicketedWorkshop)
-                    <x-ui.button color="mast" class="w-full gap-2" href="{{ route('admin.workshop.tickets.pdf', [$workshop, 'session_id' => $courseSession['id'] ?? null]) }}" target="_blank"><i class="fa-solid fa-print" aria-hidden="true"></i> Print sign-in sheet</x-ui.button>
-                    <x-ui.button color="mast" class="w-full" href="{{ route('admin.workshop.tickets', $workshop) }}">View Tickets</x-ui.button>
-                @else
-                    <x-ui.button color="mast" class="w-full" href="{{ route('admin.workshop.attendance', ['workshop' => $workshop, 'kiosk' => 1]) }}">Kiosk Sign-In Mode</x-ui.button>
-                @endif
-            </div>
-        </x-slot:actions>
     </x-mast>
 
     <x-container class="py-5 sm:py-8">
         <x-ui.dynamic-list name="admin-workshop-attendance">
+            <x-slot:presetActions>
+                <div role="group" aria-label="Attendance actions" data-attendance-actions class="flex flex-wrap items-center gap-2">
+                    <x-ui.row-action label="View public page (opens in a new tab)" icon="fa-solid fa-arrow-up-right-from-square" :href="route('workshop.show', $workshop)" target="_blank" rel="noopener noreferrer" />
+                    <x-ui.row-action label="Export CSV" icon="fa-solid fa-file-csv" :href="route('admin.workshop.attendance.csv', [$workshop, 'session_id' => $courseSession['id'] ?? null])" />
+                    @if($isTicketedWorkshop)
+                        <x-ui.row-action label="Print sign-in sheet (opens in a new tab)" icon="fa-solid fa-print" :href="route('admin.workshop.tickets.pdf', [$workshop, 'session_id' => $courseSession['id'] ?? null])" target="_blank" rel="noopener noreferrer" />
+                        <x-ui.row-action label="View tickets" icon="fa-solid fa-ticket" :href="route('admin.workshop.tickets', $workshop)" />
+                    @else
+                        <x-ui.row-action label="Kiosk sign-in mode" icon="fa-solid fa-tablet-screen-button" :href="route('admin.workshop.attendance', ['workshop' => $workshop, 'kiosk' => 1])" />
+                    @endif
+                </div>
+            </x-slot:presetActions>
         @if($isTicketedWorkshop)
             <div
                 x-data="smCspAdminWorkshopAttendance1"
                 x-init="initializeAttendance()"
                 x-on:keydown.escape.window="handleAttendanceEscape()"
             >
-                <h2 class="mb-3 text-lg font-semibold">Ticketed Attendance</h2>
+                <h2 class="mt-5 mb-3 text-lg font-semibold">Ticketed Attendance</h2>
                 @if($courseSession)
                     <form method="GET" class="max-w-xl">
                         <x-ui.select label="Course session" name="session_id" data-submit-on-change>
@@ -153,7 +154,7 @@
                     @if($hasPaymentErrors)
                         <div class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                             <div class="font-semibold">Could not save ticket payment</div>
-                            <div class="mt-1">{{ $errors->first('ticket_ids') ?: $errors->first('attended_ticket_ids') ?: $errors->first('existing_payment_ids') ?: $errors->first('payments') ?: $errors->first('payments.*.amount') ?: $errors->first('payments.*.method') }}</div>
+                            <div class="mt-1">{{ $errors->first('ticket_ids') ?: $errors->first('attended_ticket_ids') ?: $errors->first('existing_payment_ids') ?: $errors->first('account_credit_amount') ?: $errors->first('payments') ?: $errors->first('payments.*.amount') ?: $errors->first('payments.*.method') }}</div>
                         </div>
                     @endif
                     <div>
@@ -430,7 +431,7 @@
                             <div class="flex items-start justify-between gap-4">
                                 <div>
                                     <h3 class="text-xl font-semibold text-gray-900">Record Ticket Payment</h3>
-                            <p class="mt-1 text-sm text-gray-600">Create one or more payment entries and allocate them to the selected tickets' invoice balance.</p>
+                            <p class="mt-1 text-sm text-gray-600">Apply account credit or record money received against the selected tickets.</p>
                         </div>
                         <x-ui.button size="icon-small" aria-label="Close ticket payment" variant="text" color="secondary" type="button"  x-on:click="paymentModalOpen = false">
                             <i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i>
@@ -440,7 +441,7 @@
                     @if($hasPaymentErrors)
                         <div class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                             <div class="font-semibold">Could not save ticket payment</div>
-                            <div class="mt-1">{{ $errors->first('ticket_ids') ?: $errors->first('attended_ticket_ids') ?: $errors->first('existing_payment_ids') ?: $errors->first('payments') ?: $errors->first('payments.*.amount') ?: $errors->first('payments.*.method') }}</div>
+                            <div class="mt-1">{{ $errors->first('ticket_ids') ?: $errors->first('attended_ticket_ids') ?: $errors->first('existing_payment_ids') ?: $errors->first('account_credit_amount') ?: $errors->first('payments') ?: $errors->first('payments.*.amount') ?: $errors->first('payments.*.method') }}</div>
                         </div>
                     @endif
 
@@ -476,6 +477,21 @@
                                             x-text="'$' + remainingBalance().toFixed(2)"
                                         ></div>
                                     </div>
+                                </div>
+
+                                <div class="mt-4 rounded-2xl border border-sky-200 bg-sky-50 p-4"
+                                    x-show="showAccountCredit()" x-cloak>
+                                    <label class="flex items-start gap-3">
+                                        <x-ui.checkbox bare small name="" x-model="useAccountCredit"
+                                            x-bind:disabled="hasCompPaymentLine() || selectedExistingPaymentIds.length > 0" />
+                                        <span>
+                                            <span class="block text-sm font-semibold text-gray-900">Use account credit</span>
+                                            <span class="block text-xs text-gray-600" x-text="'$' + accountCreditAvailable.toFixed(2) + ' available'"></span>
+                                            <span class="block text-xs text-gray-600" x-show="useAccountCredit"
+                                                x-text="'$' + accountCreditToApply().toFixed(2) + ' will be applied to this invoice.'"></span>
+                                        </span>
+                                    </label>
+                                    <input type="hidden" name="account_credit_amount" x-bind:value="accountCreditToApply().toFixed(2)">
                                 </div>
 
                                 <div class="mt-4">
@@ -873,6 +889,9 @@ window.SM.whenAlpineReady(function () {
                     lastAttendanceSavedAtDisplay: null,
                     paymentMethodOptions: @js($paymentMethodOptions),
                     availableEftposPayments: @js($availableEftposPayments),
+                    accountCreditAvailable: 0,
+                    accountCreditInvoiceId: null,
+                    useAccountCredit: @js((float) old('account_credit_amount', 0) > 0),
                     eftposPaymentsRefreshUrl: @js(route('admin.workshop.attendance.eftpos-payments', $workshop)),
                     eftposPaymentsLoading: false,
                     eftposPaymentsError: '',
@@ -969,6 +988,8 @@ window.SM.whenAlpineReady(function () {
                             return;
                         }
 
+                        const selectionKey = this.selectedPaymentTicketIds.join(',');
+                        const invoiceId = this.selectedInvoiceSummary()[0]?.id ?? null;
                         this.eftposPaymentsLoading = true;
                         this.eftposPaymentsError = '';
 
@@ -985,6 +1006,9 @@ window.SM.whenAlpineReady(function () {
                                 throw new Error(String(payload?.message || 'Could not refresh EFTPOS transactions.'));
                             }
 
+                            if (selectionKey !== this.selectedPaymentTicketIds.join(',')) return;
+                            this.accountCreditAvailable = this.toNumber(payload.accountCreditAvailable);
+                            this.accountCreditInvoiceId = invoiceId;
                             this.availableEftposPayments = Array.isArray(payload?.availableEftposPayments)
                                 ? payload.availableEftposPayments
                                 : [];
@@ -993,6 +1017,9 @@ window.SM.whenAlpineReady(function () {
                             this.eftposPaymentsError = error?.message || 'Could not refresh EFTPOS transactions.';
                         } finally {
                             this.eftposPaymentsLoading = false;
+                            if (this.paymentModalOpen && selectionKey !== this.selectedPaymentTicketIds.join(',')) {
+                                void this.refreshAvailableEftposPayments();
+                            }
                         }
                     },
                     normalizeUserId(value) {
@@ -1372,8 +1399,18 @@ window.SM.whenAlpineReady(function () {
                             }
                         });
                     },
+                    showAccountCredit() {
+                        const invoices = this.selectedInvoiceSummary();
+                        return invoices.length === 1 && invoices[0].id === this.accountCreditInvoiceId
+                            && this.accountCreditAvailable > 0;
+                    },
+                    accountCreditToApply() {
+                        if (!this.useAccountCredit || !this.showAccountCredit()
+                            || this.hasCompPaymentLine() || this.selectedExistingPaymentIds.length > 0) return 0;
+                        return Math.max(0, Math.min(this.accountCreditAvailable, this.selectedOutstandingTotal() - this.paymentLinesTotal()));
+                    },
                     paymentSourcesTotal() {
-                        return this.selectedExistingPaymentsTotal() + this.paymentLinesTotal();
+                        return this.selectedExistingPaymentsTotal() + this.paymentLinesTotal() + this.accountCreditToApply();
                     },
                     recommendedPaymentAmount() {
                         const attendedTotal = this.selectedAttendedTicketTotal();
@@ -1438,6 +1475,9 @@ window.SM.whenAlpineReady(function () {
                         }
 
                         this.selectedExistingPaymentIds = [];
+                        this.accountCreditAvailable = 0;
+                        this.accountCreditInvoiceId = null;
+                        this.useAccountCredit = false;
                         this.resetPaymentLines();
                         this.seedPaymentAttendance();
                         this.emailReceiptChecked = false;

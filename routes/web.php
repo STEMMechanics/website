@@ -583,6 +583,7 @@ Route::middleware(['admin', 'nocache'])->group(function () {
     Route::get('/admin/workshops/{workshop}/duplicate', [WorkshopController::class, 'admin_duplicate'])->name('admin.workshop.duplicate');
     Route::get('/admin/workshops/{workshop}/tickets', [WorkshopController::class, 'admin_tickets'])->middleware(ObserveBookingReads::class)->name('admin.workshop.tickets');
     Route::post('/admin/workshops/{workshop}/tickets', [WorkshopController::class, 'admin_tickets_store'])->name('admin.workshop.tickets.store');
+    Route::get('/admin/workshops/{workshop}/tickets/attendee-options', [WorkshopController::class, 'admin_ticket_attendee_options'])->middleware('throttle:60,1')->name('admin.workshop.tickets.attendee-options');
     Route::get('/admin/workshops/{workshop}/tickets/pdf', [WorkshopController::class, 'admin_tickets_pdf'])->middleware([RequireFreshSecurityMfa::class, ObserveSecurityDownloads::class])->name('admin.workshop.tickets.pdf');
     Route::get('/admin/workshops/{workshop}/welcome/preview', [WorkshopWelcomeController::class, 'preview'])->name('admin.workshop.welcome.preview');
     Route::post('/admin/workshops/{workshop}/welcome', [WorkshopWelcomeController::class, 'send'])->name('admin.workshop.welcome.send');

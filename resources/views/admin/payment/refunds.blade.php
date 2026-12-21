@@ -135,7 +135,11 @@
 
                             <div>
                                 <div class="text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">Amounts</div>
-                                <div class="mt-1 font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
+                                @if((int) $manualRefund->credit_reused_cents > 0)
+                                    <div class="font-semibold text-gray-950">Remaining: {{ money($needsManualAction ? $refundAmount : 0) }}</div>
+                                @else
+                                    <div class="mt-1 font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
+                                @endif
                                 @if((int) $manualRefund->refunded_cents > 0)
                                     <div class="text-xs text-gray-600">Refunded: {{ money(((int) $manualRefund->refunded_cents) / 100) }}</div>
                                 @endif
@@ -143,12 +147,11 @@
                                     <div class="text-xs font-medium text-gray-600">
                                         Credit used: {{ money($manualRefund->credit_reused_cents / 100) }}
                                         @foreach($manualRefund->credit_reuse_invoice_ids ?? [] as $creditInvoiceId)
-                                            <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoiceId) }}">View invoice</a>
+                                            @if($creditInvoice = $creditInvoicesById->get((int) $creditInvoiceId))
+                                                <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoice) }}">View invoice #{{ $creditInvoice->invoice_number }}</a>
+                                            @endif
                                         @endforeach
                                     </div>
-                                    @if($needsManualAction)
-                                        <div class="text-xs text-gray-600">Still to resolve: {{ money($refundAmount) }}</div>
-                                    @endif
                                 @endif
                                 @if($resolutionLabel !== '')
                                     <div class="mt-1 text-xs font-medium text-gray-600">{{ $resolutionLabel }}</div>
@@ -357,7 +360,11 @@
                                     @endif
                                 </td>
                                 <td class="align-top text-center!">
-                                    <div class="font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
+                                    @if((int) $manualRefund->credit_reused_cents > 0)
+                                        <div class="font-semibold text-gray-950">Remaining: {{ money($needsManualAction ? $refundAmount : 0) }}</div>
+                                    @else
+                                        <div class="font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
+                                    @endif
                                 @if((int) $manualRefund->refunded_cents > 0)
                                     <div class="text-xs text-gray-600">Refunded: {{ money(((int) $manualRefund->refunded_cents) / 100) }}</div>
                                 @endif
@@ -365,12 +372,11 @@
                                     <div class="text-xs font-medium text-gray-600">
                                         Credit used: {{ money($manualRefund->credit_reused_cents / 100) }}
                                         @foreach($manualRefund->credit_reuse_invoice_ids ?? [] as $creditInvoiceId)
-                                            <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoiceId) }}">View invoice</a>
+                                            @if($creditInvoice = $creditInvoicesById->get((int) $creditInvoiceId))
+                                                <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoice) }}">View invoice #{{ $creditInvoice->invoice_number }}</a>
+                                            @endif
                                         @endforeach
                                     </div>
-                                    @if($needsManualAction)
-                                        <div class="text-xs text-gray-600">Still to resolve: {{ money($refundAmount) }}</div>
-                                    @endif
                                 @endif
                                 @if($resolutionLabel !== '')
                                     <div class="mt-1 text-xs font-medium text-gray-600">{{ $resolutionLabel }}</div>

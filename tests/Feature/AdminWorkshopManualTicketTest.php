@@ -117,9 +117,22 @@ class AdminWorkshopManualTicketTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('@js(', false);
-        $response->assertSee('x-on:open-create-workshop-ticket.window="createTicketOpen = true"', false);
+        $response->assertSee('x-on:open-create-workshop-ticket.window="openCreateTicket()"', false);
         $response->assertSee('Email ticket to this email address');
+        $response->assertSee('<dialog id="workshop-create-ticket-dialog"', false);
+        $response->assertSee('aria-labelledby="workshop-create-ticket-title"', false);
+        $response->assertSee('x-on:close="onCreateTicketClosed()"', false);
+        $response->assertSee('id="manual-ticket-email"', false);
+        $response->assertSee('role="combobox"', false);
+        $response->assertDontSee('Free tickets are created as active tickets with no invoice.');
         $response->assertSee('Email customer about this cancellation');
+
+        foreach (['edit', 'allocation.edit', 'run-sheet', 'attendance'] as $section) {
+            $response->assertSee('href="'.route('admin.workshop.'.$section, $workshop).'"', false);
+        }
+        foreach (['files', 'photos'] as $section) {
+            $response->assertSee('href="'.route('admin.workshop.media', ['workshop' => $workshop, 'section' => $section]).'"', false);
+        }
     }
 
     public function test_admin_workshop_ticket_screen_links_invoiced_tickets_to_the_invoice_edit_page(): void
@@ -299,6 +312,42 @@ class AdminWorkshopManualTicketTest extends TestCase
             'email' => 'no-email@example.com',
         ]);
         Queue::assertNotPushed(SendEmail::class);
+    }
+
+    public function test_admin_can_look_up_attendee_details_by_email_prefix(): void
+    {
+        $workshop = $this->createTicketWorkshop();
+        $admin = $this->createAdminUser();
+        $customer = User::factory()->create([
+            'email' => 'casey@example.test',
+            'firstname' => 'Casey',
+            'surname' => 'Taylor',
+            'phone' => '0400 000 123',
+        ]);
+        User::factory()->create(['email' => 'caseydisabled@example.test', 'anonymized_at' => now()]);
+        User::factory()->create(['email' => 'othercasey@example.test']);
+
+        $options = route('admin.workshop.tickets.attendee-options', $workshop);
+        $this->actingAs($admin)->getJson($options.'?search=CAS')
+            ->assertOk()
+            ->assertExactJson(['users' => [[
+                'id' => (string) $customer->id,
+                'email' => 'casey@example.test',
+                'firstname' => 'Casey',
+                'surname' => 'Taylor',
+                'phone' => '0400 000 123',
+            ]]]);
+
+        $this->getJson($options.'?search=ca')->assertOk()->assertExactJson(['users' => []]);
+        $this->getJson($options.'?search=cas%25')->assertOk()->assertExactJson(['users' => []]);
+    }
+
+    public function test_attendee_lookup_is_not_available_to_regular_customers(): void
+    {
+        $workshop = $this->createTicketWorkshop();
+        $this->actingAs(User::factory()->create())
+            ->getJson(route('admin.workshop.tickets.attendee-options', [$workshop, 'search' => 'cas']))
+            ->assertForbidden();
     }
 
     private function createAdminUser(): User
