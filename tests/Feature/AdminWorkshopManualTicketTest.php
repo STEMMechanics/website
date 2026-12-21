@@ -117,8 +117,11 @@ class AdminWorkshopManualTicketTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('@js(', false);
-        $response->assertSee('x-on:open-create-workshop-ticket.window="createTicketOpen = true"', false);
+        $response->assertSee('x-on:open-create-workshop-ticket.window="openCreateTicket()"', false);
         $response->assertSee('Email ticket to this email address');
+        $response->assertSee('<dialog id="workshop-create-ticket-dialog"', false);
+        $response->assertSee('aria-labelledby="workshop-create-ticket-title"', false);
+        $response->assertSee('x-on:close="onCreateTicketClosed()"', false);
         $response->assertSee('id="manual-ticket-email"', false);
         $response->assertSee('role="combobox"', false);
         $response->assertDontSee('Free tickets are created as active tickets with no invoice.');

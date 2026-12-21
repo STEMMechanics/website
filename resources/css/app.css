@@ -7,6 +7,32 @@
     display: none !important;
 }
 
+/* The ticket form is a native top-layer dialog; only its panel may scroll. */
+#workshop-create-ticket-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(42rem, calc(100% - 2rem));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid #e5e7eb;
+    border-radius: .75rem;
+    background: white;
+    box-shadow: 0 20px 25px -5px rgb(0 0 0 / .10);
+}
+
+#workshop-create-ticket-dialog::backdrop {
+    background: rgb(0 0 0 / .40);
+    backdrop-filter: blur(4px);
+}
+
+html:has(#workshop-create-ticket-dialog[open]),
+body:has(#workshop-create-ticket-dialog[open]) {
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+
 /* Keep hover utilities inactive on disabled shared buttons and their contents. */
 @custom-variant hover {
     @media (hover: hover) {
