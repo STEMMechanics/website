@@ -22,10 +22,15 @@ class RefundCreditReconciliationTest extends TestCase
     {
         [$user, $payment, $operation] = $this->failedRefund();
         $credit = app(AccountCreditService::class);
-        $first = Invoice::factory()->create(['user_id' => $user->id, 'status' => Invoice::STATUS_ISSUED]);
+        $first = Invoice::factory()->create(['user_id' => $user->id, 'status' => Invoice::STATUS_DRAFT]);
         $second = Invoice::factory()->create(['user_id' => $user->id, 'status' => Invoice::STATUS_ISSUED]);
 
-        $this->assertSame(15.0, DB::transaction(fn () => $credit->applyCreditToInvoice($first, $user, 15)));
+        $this->assertSame(15.0, DB::transaction(function () use ($credit, $first, $user): float {
+            $applied = $credit->applyCreditToInvoice($first, $user, 15);
+            $first->update(['status' => Invoice::STATUS_PAID]);
+
+            return $applied;
+        }));
         $this->assertSame(2500, $operation->fresh()->unresolvedCents());
         $this->assertTrue(SquareRefundOperation::query()->unfinished()->whereKey($operation->id)->exists());
 

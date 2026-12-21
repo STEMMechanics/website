@@ -11,9 +11,10 @@ class RefundCreditReconciliation
 {
     /**
      * Call inside a transaction holding the source payment lock.
+     * Only an in-flight checkout may identify its own still-draft invoice.
      * Record evidence only; the original refund attempt and ledger are unchanged.
      */
-    public function refresh(Payment $payment): void
+    public function refresh(Payment $payment, ?int $checkoutInvoiceId = null): void
     {
         $operations = SquareRefundOperation::query()->where('payment_id', $payment->id)->lockForUpdate()->get();
 
@@ -26,7 +27,7 @@ class RefundCreditReconciliation
                 continue; // Overlapping refund requests must not compete for the same credit.
             }
 
-            [$cents, $invoiceIds] = $this->evidence($payment, $operation);
+            [$cents, $invoiceIds] = $this->evidence($payment, $operation, $checkoutInvoiceId);
 
             if ($operation->credit_reused_cents !== $cents || ($operation->credit_reuse_invoice_ids ?? []) !== $invoiceIds) {
                 $operation->forceFill([
@@ -38,7 +39,7 @@ class RefundCreditReconciliation
     }
 
     /** @return array{int, list<int>} */
-    private function evidence(Payment $payment, SquareRefundOperation $operation): array
+    private function evidence(Payment $payment, SquareRefundOperation $operation, ?int $checkoutInvoiceId): array
     {
         $requested = (int) $operation->requested_cents;
         if ($requested <= 0 || ! $operation->tax_adjustment_id || ! $operation->invoice_id
@@ -77,7 +78,9 @@ class RefundCreditReconciliation
             if ($row->tax_adjustment_id || ! $invoice || (int) $invoice->id === (int) $operation->invoice_id
                 || (string) $invoice->user_id !== (string) $payment->user_id
                 || ! $invoice->created_at || $invoice->created_at->lt($release->created_at)
-                || in_array($invoice->status, [Invoice::STATUS_DRAFT, Invoice::STATUS_CANCELLED, Invoice::STATUS_WRITTEN_OFF], true)) {
+                // Workshop checkout marks its newly allocated draft issued/paid before this transaction commits.
+                || ($invoice->status === Invoice::STATUS_DRAFT && (int) $invoice->id !== $checkoutInvoiceId)
+                || in_array($invoice->status, [Invoice::STATUS_CANCELLED, Invoice::STATUS_WRITTEN_OFF], true)) {
                 return [0, []];
             }
 
