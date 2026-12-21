@@ -62,6 +62,8 @@ class AccountCreditService
                 'allocated_amount' => $allocationAmount,
             ]);
 
+            app(RefundCreditReconciliation::class)->refresh($creditPayment);
+
             $applied = round($applied + $allocationAmount, 2);
             $remaining = round($remaining - $allocationAmount, 2);
         }

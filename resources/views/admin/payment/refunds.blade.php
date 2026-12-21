@@ -24,7 +24,9 @@
                         $invoice = $manualRefund->invoice;
                         $order = $invoice?->storeOrders?->first();
                         $payment = $manualRefund->customerPayment;
-                        $statusKey = (string) $manualRefund->status;
+                        $statusKey = $manualRefund->isResolvedByCreditReuse()
+                            ? \App\Models\SquareRefundOperation::STATUS_COMPLETED
+                            : (string) $manualRefund->status;
                         $statusLabel = match ($statusKey) {
                             \App\Models\SquareRefundOperation::STATUS_PENDING => 'Pending',
                             \App\Models\SquareRefundOperation::STATUS_COMPLETED => 'Completed',
@@ -55,7 +57,7 @@
                         $orderUrl = $order ? route('admin.shop.order.edit', $order) : null;
                         $markCompletedUrl = route('admin.payment.refunds.complete', $manualRefund);
                         $silenceAlertUrl = route($alertSilenced ? 'admin.payment.refunds.restore-alert' : 'admin.payment.refunds.silence-alert', $manualRefund);
-                        $refundAmount = round(((int) $manualRefund->requested_cents) / 100, 2);
+                        $refundAmount = round($manualRefund->unresolvedCents() / 100, 2);
                         $refundReceivedOn = now()->format('Y-m-d\TH:i');
                         $refundPaymentId = (int) data_get($manualRefund->payload, 'manual_refund.refund_payment_id', 0);
                         if ($refundPaymentId <= 0 && $payment) {
@@ -136,6 +138,17 @@
                                 <div class="mt-1 font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
                                 @if((int) $manualRefund->refunded_cents > 0)
                                     <div class="text-xs text-gray-600">Refunded: {{ money(((int) $manualRefund->refunded_cents) / 100) }}</div>
+                                @endif
+                                @if((int) $manualRefund->credit_reused_cents > 0)
+                                    <div class="text-xs font-medium text-gray-600">
+                                        Credit used: {{ money($manualRefund->credit_reused_cents / 100) }}
+                                        @foreach($manualRefund->credit_reuse_invoice_ids ?? [] as $creditInvoiceId)
+                                            <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoiceId) }}">View invoice</a>
+                                        @endforeach
+                                    </div>
+                                    @if($needsManualAction)
+                                        <div class="text-xs text-gray-600">Still to resolve: {{ money($refundAmount) }}</div>
+                                    @endif
                                 @endif
                                 @if($resolutionLabel !== '')
                                     <div class="mt-1 text-xs font-medium text-gray-600">{{ $resolutionLabel }}</div>
@@ -244,7 +257,9 @@
                                 $invoice = $manualRefund->invoice;
                                 $order = $invoice?->storeOrders?->first();
                                 $payment = $manualRefund->customerPayment;
-                        $statusKey = (string) $manualRefund->status;
+                        $statusKey = $manualRefund->isResolvedByCreditReuse()
+                            ? \App\Models\SquareRefundOperation::STATUS_COMPLETED
+                            : (string) $manualRefund->status;
                         $statusLabel = match ($statusKey) {
                             \App\Models\SquareRefundOperation::STATUS_PENDING => 'Pending',
                             \App\Models\SquareRefundOperation::STATUS_COMPLETED => 'Completed',
@@ -275,7 +290,7 @@
                         $orderUrl = $order ? route('admin.shop.order.edit', $order) : null;
                         $markCompletedUrl = route('admin.payment.refunds.complete', $manualRefund);
                         $silenceAlertUrl = route($alertSilenced ? 'admin.payment.refunds.restore-alert' : 'admin.payment.refunds.silence-alert', $manualRefund);
-                        $refundAmount = round(((int) $manualRefund->requested_cents) / 100, 2);
+                        $refundAmount = round($manualRefund->unresolvedCents() / 100, 2);
                         $refundReceivedOn = now()->format('Y-m-d\TH:i');
                         $refundPaymentId = (int) data_get($manualRefund->payload, 'manual_refund.refund_payment_id', 0);
                         if ($refundPaymentId <= 0 && $payment) {
@@ -343,6 +358,17 @@
                                     <div class="font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
                                 @if((int) $manualRefund->refunded_cents > 0)
                                     <div class="text-xs text-gray-600">Refunded: {{ money(((int) $manualRefund->refunded_cents) / 100) }}</div>
+                                @endif
+                                @if((int) $manualRefund->credit_reused_cents > 0)
+                                    <div class="text-xs font-medium text-gray-600">
+                                        Credit used: {{ money($manualRefund->credit_reused_cents / 100) }}
+                                        @foreach($manualRefund->credit_reuse_invoice_ids ?? [] as $creditInvoiceId)
+                                            <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoiceId) }}">View invoice</a>
+                                        @endforeach
+                                    </div>
+                                    @if($needsManualAction)
+                                        <div class="text-xs text-gray-600">Still to resolve: {{ money($refundAmount) }}</div>
+                                    @endif
                                 @endif
                                 @if($resolutionLabel !== '')
                                     <div class="mt-1 text-xs font-medium text-gray-600">{{ $resolutionLabel }}</div>
