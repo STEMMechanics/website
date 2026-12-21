@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -376,8 +377,9 @@ class ServerController extends Controller
             })
             ->orderByRaw("CASE WHEN status IN (?, ?) THEN 0 ELSE 1 END", [ServerBackupRun::STATUS_QUEUED, ServerBackupRun::STATUS_RUNNING])
             ->latest('created_at')
-            ->limit(10)
-            ->get()
+            ->cursor()
+            ->filter(fn (ServerBackupRun $run): bool => $run->shouldShowBackgroundNotice())
+            ->take(10)
             ->map(fn (ServerBackupRun $run): array => $run->payload())
             ->values();
 
@@ -387,7 +389,7 @@ class ServerController extends Controller
             ->exists();
 
         return response()->json([
-            'runs' => $runs,
+            'runs' => $runs->all(),
             'file_backup_busy' => $fileBackupBusy,
         ]);
     }
@@ -472,6 +474,7 @@ class ServerController extends Controller
             session()->flash('message-title', 'Rollback complete');
             session()->flash('message-type', 'warning');
         } catch (\Throwable $e) {
+            report($e);
             session()->flash('message', 'Database restore failed: '.$e->getMessage());
             session()->flash('message-title', 'Rollback failed');
             session()->flash('message-type', 'danger');
@@ -507,7 +510,7 @@ class ServerController extends Controller
         return redirect()->route('admin.server.backups');
     }
 
-    public function admin_database_import(Request $request): RedirectResponse
+    public function admin_database_import(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'database_backup' => ['required', 'file', 'max:512000'], // 500 MB
@@ -516,7 +519,7 @@ class ServerController extends Controller
         $file = $validated['database_backup'];
         $originalName = strtolower((string) $file->getClientOriginalName());
         if (! (Str::endsWith($originalName, '.sql') || Str::endsWith($originalName, '.sql.gz'))) {
-            return back()->withErrors([
+            throw ValidationException::withMessages([
                 'database_backup' => 'Please upload a .sql or .sql.gz database backup file.',
             ]);
         }
@@ -537,12 +540,24 @@ class ServerController extends Controller
             $this->databaseBackupService->restoreBackup($tempPath);
             Storage::disk('local')->delete($storedRelativePath);
 
+            if ($request->expectsJson()) {
+                return response()->json(['success' => true]);
+            }
+
             session()->flash('message', 'Database import completed successfully.');
             session()->flash('message-title', 'Import complete');
             session()->flash('message-type', 'success');
         } catch (\Throwable $e) {
             if (is_string($tempPath) && is_file($tempPath)) {
                 @unlink($tempPath);
+            }
+
+            report($e);
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => str_starts_with($e->getMessage(), 'The SQL was imported,')
+                    ? $e->getMessage()
+                    : 'The database import did not complete. Check the application log before retrying.'], 500);
             }
 
             session()->flash('message', 'Database import failed: '.$e->getMessage());

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\SiteOption;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Symfony\Component\Process\ExecutableFinder;
@@ -289,6 +291,22 @@ AWK;
 
         if (! $process->isSuccessful()) {
             throw new RuntimeException('Database restore failed: '.$process->getErrorOutput());
+        }
+
+        // The dump restores its own migration history. Bring that schema up to
+        // the running checkout before anything renders against the restored DB.
+        DB::purge('mysql');
+
+        try {
+            if (Artisan::call('migrate', ['--database' => 'mysql', '--force' => true]) !== 0) {
+                throw new RuntimeException('Post-restore migrate command returned a non-zero status.');
+            }
+        } catch (Throwable $exception) {
+            throw new RuntimeException(
+                'The SQL was imported, but the database migrations could not finish. Check the application log before retrying.',
+                0,
+                $exception
+            );
         }
     }
 
