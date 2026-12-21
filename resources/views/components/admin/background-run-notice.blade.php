@@ -1,4 +1,4 @@
-@if(auth()->user()?->isAdmin())
+@if(auth()->user()?->isAdmin() && ! request()->routeIs('security.mfa.*'))
     <div
         id="sm-background-run-notice"
         x-data="smBackgroundRunNotice($el)"
