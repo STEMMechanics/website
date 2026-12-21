@@ -148,7 +148,9 @@
                                     <div class="text-xs font-medium text-gray-600">
                                         Credit used: {{ money($manualRefund->credit_reused_cents / 100) }}
                                         @foreach($manualRefund->credit_reuse_invoice_ids ?? [] as $creditInvoiceId)
-                                            <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoiceId) }}">View invoice</a>
+                                            @if($creditInvoice = $creditInvoicesById->get((int) $creditInvoiceId))
+                                                <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoice) }}">View invoice #{{ $creditInvoice->invoice_number }}</a>
+                                            @endif
                                         @endforeach
                                     </div>
                                 @endif
@@ -372,7 +374,9 @@
                                     <div class="text-xs font-medium text-gray-600">
                                         Credit used: {{ money($manualRefund->credit_reused_cents / 100) }}
                                         @foreach($manualRefund->credit_reuse_invoice_ids ?? [] as $creditInvoiceId)
-                                            <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoiceId) }}">View invoice</a>
+                                            @if($creditInvoice = $creditInvoicesById->get((int) $creditInvoiceId))
+                                                <a class="text-primary-color hover:underline" href="{{ route('admin.invoice.edit', $creditInvoice) }}">View invoice #{{ $creditInvoice->invoice_number }}</a>
+                                            @endif
                                         @endforeach
                                     </div>
                                 @endif

@@ -22,7 +22,7 @@ class RefundCreditReconciliationTest extends TestCase
     {
         [$user, $payment, $operation] = $this->failedRefund();
         $credit = app(AccountCreditService::class);
-        $first = Invoice::factory()->create(['user_id' => $user->id, 'status' => Invoice::STATUS_DRAFT]);
+        $first = Invoice::factory()->create(['user_id' => $user->id, 'invoice_number' => '8715', 'status' => Invoice::STATUS_DRAFT]);
         $second = Invoice::factory()->create(['user_id' => $user->id, 'status' => Invoice::STATUS_ISSUED]);
 
         $this->assertSame(15.0, DB::transaction(function () use ($credit, $first, $user): float {
@@ -37,7 +37,10 @@ class RefundCreditReconciliationTest extends TestCase
         $admin = User::factory()->create();
         UserGroup::query()->create(['user_id' => $admin->id, 'slug' => 'admin']);
         $this->actingAs($admin)->get(route('admin.payment.refunds'))
-            ->assertOk()->assertSee('Manual refund required.');
+            ->assertOk()->assertSee('Manual refund required.')
+            ->assertSee('href="'.route('admin.invoice.edit', $first).'"', false)
+            ->assertDontSee('href="'.route('admin.invoice.edit', $first->id).'"', false);
+        $this->get(route('admin.invoice.edit', $first))->assertOk();
 
         $this->assertSame(25.0, DB::transaction(fn () => $credit->applyCreditToInvoice($second, $user, 30)));
         $operation->refresh();

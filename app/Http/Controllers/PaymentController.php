@@ -256,6 +256,14 @@ class PaymentController extends Controller
             ->tap(fn ($listingQuery) => app(\App\Services\SiteListControls::class)->apply($listingQuery))->paginate(\App\Support\ListPageSize::resolve(25))
             ->onEachSide(1);
 
+        $creditInvoiceIds = $manualRefunds->getCollection()
+            ->flatMap(fn (SquareRefundOperation $refund): array => $refund->credit_reuse_invoice_ids ?? [])
+            ->map(fn ($id): int => (int) $id)
+            ->filter(fn (int $id): bool => $id > 0)
+            ->unique()->values();
+        $creditInvoicesById = Invoice::query()->whereIntegerInRaw('id', $creditInvoiceIds)
+            ->get(['id', 'invoice_number'])->keyBy('id');
+
         $summaryQuery = clone $query;
         $manualRefundCount = (clone $summaryQuery)->count();
         $actionRequiredCount = (clone $summaryQuery)
@@ -281,6 +289,7 @@ class PaymentController extends Controller
 
         return view('admin.payment.refunds', [
             'manualRefunds' => $manualRefunds,
+            'creditInvoicesById' => $creditInvoicesById,
             'manualRefundCount' => $manualRefundCount,
             'actionRequiredCount' => $actionRequiredCount,
             'pendingCount' => $pendingCount,
