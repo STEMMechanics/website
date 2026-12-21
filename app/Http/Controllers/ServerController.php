@@ -415,6 +415,8 @@ class ServerController extends Controller
             'Content-Type' => 'application/zip',
             'Accept-Ranges' => 'bytes',
             'Cache-Control' => 'private, no-store',
+            // Stream multi-gigabyte archives without filling the origin's FastCGI temp buffer.
+            'X-Accel-Buffering' => 'no',
         ]);
     }
 
