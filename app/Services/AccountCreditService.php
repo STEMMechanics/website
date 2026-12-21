@@ -48,9 +48,7 @@ class AccountCreditService
             }
 
             $available = $clearedOnly
-                ? max(0, round((float) $creditPayment->total_amount
-                    - (float) $creditPayment->allocations()->lockForUpdate()->get(['allocated_amount'])->sum('allocated_amount')
-                    - (float) $creditPayment->refunds()->lockForUpdate()->get(['total_amount'])->sum('total_amount'), 2))
+                ? $this->currentAvailableCreditForPayment($creditPayment)
                 : $this->availableCreditForPayment($creditPayment);
             if ($available <= 0.0001) {
                 continue;
@@ -89,6 +87,22 @@ class AccountCreditService
             ->orderBy('received_on')
             ->orderBy('created_at')
             ->orderBy('id');
+    }
+
+    private function currentAvailableCreditForPayment(Payment $payment): float
+    {
+        $available = (float) $payment->total_amount;
+
+        // Read the individual rows under lock, not the transaction's older
+        // snapshot, so a concurrent credit spend cannot be counted twice.
+        foreach ($payment->allocations()->lockForUpdate()->get(['allocated_amount']) as $allocation) {
+            $available -= (float) $allocation->allocated_amount;
+        }
+        foreach ($payment->refunds()->lockForUpdate()->get(['total_amount']) as $refund) {
+            $available -= (float) $refund->total_amount;
+        }
+
+        return max(0, round($available, 2));
     }
 
     private function availableCreditForPayment(Payment $payment): float
