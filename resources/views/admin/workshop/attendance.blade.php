@@ -479,6 +479,21 @@
                                     </div>
                                 </div>
 
+                                <div class="mt-4 rounded-2xl border border-sky-200 bg-sky-50 p-4"
+                                    x-show="showAccountCredit()" x-cloak>
+                                    <label class="flex items-start gap-3">
+                                        <x-ui.checkbox bare small name="" x-model="useAccountCredit"
+                                            x-bind:disabled="hasCompPaymentLine() || selectedExistingPaymentIds.length > 0" />
+                                        <span>
+                                            <span class="block text-sm font-semibold text-gray-900">Use account credit</span>
+                                            <span class="block text-xs text-gray-600" x-text="'$' + accountCreditAvailable.toFixed(2) + ' available'"></span>
+                                            <span class="block text-xs text-gray-600" x-show="useAccountCredit"
+                                                x-text="'$' + accountCreditToApply().toFixed(2) + ' will be applied to this invoice.'"></span>
+                                        </span>
+                                    </label>
+                                    <input type="hidden" name="account_credit_amount" x-bind:value="accountCreditToApply().toFixed(2)">
+                                </div>
+
                                 <div class="mt-4">
                                     <div class="text-xs font-semibold uppercase tracking-wide text-gray-500">Invoices in Selection</div>
                                     <div class="mt-2 flex flex-wrap gap-2">
@@ -575,21 +590,6 @@
                                     </div>
                                     <div class="mt-2 text-xs text-red-600" x-show="eftposPaymentsError" x-text="eftposPaymentsError"></div>
                                     <div class="mt-1 text-xs text-gray-500" x-show="eftposPaymentsLastRefreshedAt" x-text="'Last refreshed ' + eftposPaymentsLastRefreshedAt"></div>
-                                </div>
-
-                                <div class="mt-4 rounded-2xl border border-sky-200 bg-sky-50 p-4"
-                                    x-show="showAccountCredit()" x-cloak>
-                                    <label class="flex items-start gap-3">
-                                        <x-ui.checkbox bare small name="" x-model="useAccountCredit"
-                                            x-bind:disabled="hasCompPaymentLine() || selectedExistingPaymentIds.length > 0" />
-                                        <span>
-                                            <span class="block text-sm font-semibold text-gray-900">Use account credit</span>
-                                            <span class="block text-xs text-gray-600" x-text="'$' + accountCreditAvailable.toFixed(2) + ' available'"></span>
-                                            <span class="block text-xs text-gray-600" x-show="useAccountCredit"
-                                                x-text="'$' + accountCreditToApply().toFixed(2) + ' will be applied to this invoice.'"></span>
-                                        </span>
-                                    </label>
-                                    <input type="hidden" name="account_credit_amount" x-bind:value="accountCreditToApply().toFixed(2)">
                                 </div>
 
                                 <div class="mt-5 space-y-3">
