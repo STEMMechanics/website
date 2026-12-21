@@ -7,6 +7,7 @@ use App\Mail\PaymentReceiptPdf;
 use App\Models\InvoicePaymentAllocation;
 use App\Models\SquareIgnoredPayment;
 use App\Models\SquareRefundOperation;
+use App\Services\RefundCreditReconciliation;
 use App\Models\SquareWebhookEvent;
 use App\Models\Payment;
 use App\Models\Invoice;
@@ -247,13 +248,21 @@ class PaymentController extends Controller
         app(\App\Services\SiteListControls::class)->capturePresetCounts($query);
         $displayQuery = clone $query;
         if ($hideCompleted) {
-            $displayQuery->where('status', '!=', SquareRefundOperation::STATUS_COMPLETED);
+            $displayQuery->unfinished();
         }
 
         $manualRefunds = $displayQuery
             ->orderByDesc('created_at')
             ->tap(fn ($listingQuery) => app(\App\Services\SiteListControls::class)->apply($listingQuery))->paginate(\App\Support\ListPageSize::resolve(25))
             ->onEachSide(1);
+
+        $creditInvoiceIds = $manualRefunds->getCollection()
+            ->flatMap(fn (SquareRefundOperation $refund): array => $refund->credit_reuse_invoice_ids ?? [])
+            ->map(fn ($id): int => (int) $id)
+            ->filter(fn (int $id): bool => $id > 0)
+            ->unique()->values();
+        $creditInvoicesById = Invoice::query()->whereIntegerInRaw('id', $creditInvoiceIds)
+            ->get(['id', 'invoice_number'])->keyBy('id');
 
         $summaryQuery = clone $query;
         $manualRefundCount = (clone $summaryQuery)->count();
@@ -262,18 +271,25 @@ class PaymentController extends Controller
                 SquareRefundOperation::STATUS_MANUAL_REQUIRED,
                 SquareRefundOperation::STATUS_FAILED,
             ])
+            ->unfinished()
             ->whereNull('notification_silenced_at')
             ->count();
         $pendingCount = (clone $summaryQuery)
             ->where('status', SquareRefundOperation::STATUS_PENDING)
             ->count();
         $completedCount = (clone $summaryQuery)
-            ->where('status', SquareRefundOperation::STATUS_COMPLETED)
-            ->count();
+            ->where(function ($builder): void {
+                $builder->where('status', SquareRefundOperation::STATUS_COMPLETED)
+                    ->orWhere(function ($credit): void {
+                        $credit->where('credit_reused_cents', '>', 0)
+                            ->whereColumn('credit_reused_cents', '>=', 'requested_cents');
+                    });
+            })->count();
         $manualRefundTotal = (float) ((clone $summaryQuery)->sum('requested_cents') / 100);
 
         return view('admin.payment.refunds', [
             'manualRefunds' => $manualRefunds,
+            'creditInvoicesById' => $creditInvoicesById,
             'manualRefundCount' => $manualRefundCount,
             'actionRequiredCount' => $actionRequiredCount,
             'pendingCount' => $pendingCount,
@@ -285,7 +301,7 @@ class PaymentController extends Controller
 
     public function silenceManualRefundAlert(SquareRefundOperation $manualRefund): RedirectResponse
     {
-        if (! in_array($manualRefund->status, [
+        if ($manualRefund->isResolvedByCreditReuse() || ! in_array($manualRefund->status, [
             SquareRefundOperation::STATUS_FAILED,
             SquareRefundOperation::STATUS_MANUAL_REQUIRED,
         ], true)) {
@@ -310,7 +326,7 @@ class PaymentController extends Controller
 
     public function restoreManualRefundAlert(SquareRefundOperation $manualRefund): RedirectResponse
     {
-        if (! in_array($manualRefund->status, [
+        if ($manualRefund->isResolvedByCreditReuse() || ! in_array($manualRefund->status, [
             SquareRefundOperation::STATUS_FAILED,
             SquareRefundOperation::STATUS_MANUAL_REQUIRED,
         ], true)) {
@@ -335,7 +351,7 @@ class PaymentController extends Controller
 
     public function completeManualRefund(Request $request, SquareRefundOperation $manualRefund): RedirectResponse
     {
-        if (! in_array($manualRefund->status, [
+        if ($manualRefund->isResolvedByCreditReuse() || ! in_array($manualRefund->status, [
             SquareRefundOperation::STATUS_FAILED,
             SquareRefundOperation::STATUS_MANUAL_REQUIRED,
         ], true)) {
@@ -370,7 +386,7 @@ class PaymentController extends Controller
             return redirect()->back();
         }
 
-        $requestedAmount = round(((int) $manualRefund->requested_cents) / 100, 2);
+        $requestedAmount = round($manualRefund->unresolvedCents() / 100, 2);
         $remainingRefundable = $this->remainingRefundableAmount($originalPayment);
         $maxRefundAmount = min($requestedAmount, $remainingRefundable);
 
@@ -411,6 +427,21 @@ class PaymentController extends Controller
 
         $refundPayment = null;
         DB::transaction(function () use (&$refundPayment, $manualRefund, $originalPayment, $refundAmount, $reason, $paymentMethod, $receivedOn, $reference, $leaveAsCredit): void {
+            // Serialize with customer credit allocation before accepting an admin resolution.
+            $originalPayment = Payment::query()->lockForUpdate()->findOrFail($originalPayment->id);
+            app(RefundCreditReconciliation::class)->refresh($originalPayment);
+            $manualRefund = SquareRefundOperation::query()->lockForUpdate()->findOrFail($manualRefund->id);
+
+            if (! in_array($manualRefund->status, [
+                SquareRefundOperation::STATUS_FAILED,
+                SquareRefundOperation::STATUS_MANUAL_REQUIRED,
+            ], true) || $manualRefund->isResolvedByCreditReuse()
+                || $refundAmount > min($manualRefund->unresolvedCents() / 100, $this->remainingRefundableAmount($originalPayment)) + 0.0001) {
+                throw ValidationException::withMessages([
+                    'amount' => 'This refund balance changed. Refresh the queue before recording a refund.',
+                ]);
+            }
+
             if ($leaveAsCredit) {
                 $manualRefund->status = SquareRefundOperation::STATUS_COMPLETED;
                 $manualRefund->refunded_cents = 0;
@@ -560,6 +591,7 @@ class PaymentController extends Controller
             $payment->save();
 
             $this->syncAllocations($payment, $request);
+            app(RefundCreditReconciliation::class)->refresh($payment);
         });
 
         if ($emailReceipt && $payment instanceof Payment && $this->sendPaymentReceiptEmail($payment) === false) {
@@ -704,12 +736,18 @@ class PaymentController extends Controller
         DB::transaction(function () use ($payment, $validated, $request): void {
             $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
             $this->ensureSquarePaymentIsNotIgnored($payment);
+            if ($payment->user_id && (string) $payment->user_id !== (string) $validated['user_id']
+                && $payment->hasProtectedAllocationHistory()) {
+                throw ValidationException::withMessages(['user_id' => 'The customer cannot change for payments with adjustment history.']);
+            }
+
             $payment->user_id = (string) $validated['user_id'];
             $payment->reference = $validated['reference'] ?? null;
             $payment->notes = $validated['notes'] ?? null;
             $payment->cleared_at = $this->resolveClearedAt($payment, $validated, $request);
             $payment->save();
             $this->syncAllocations($payment, $request);
+            app(RefundCreditReconciliation::class)->refresh($payment);
         });
 
         $shouldEmailReceipt = $request->boolean('email_receipt', false);
@@ -1261,6 +1299,7 @@ class PaymentController extends Controller
     private function syncAllocations(Payment $payment, Request $request): void
     {
         $allocations = $this->extractAllocations($request);
+        $appendOnly = $payment->hasProtectedAllocationHistory();
         $totalAllocated = 0.0;
         $previousInvoiceIds = $payment->allocations()->pluck('invoice_id')->map(fn ($id) => (int) $id)->all();
 
@@ -1268,9 +1307,18 @@ class PaymentController extends Controller
             $totalAllocated += (float) $allocation['allocated_amount'];
         }
 
-        if ($totalAllocated > ((float) $payment->total_amount + 0.0001)) {
+        $availableAmount = (float) $payment->total_amount;
+        if ($appendOnly) {
+            $availableAmount = max(0, round($availableAmount
+                - (float) $payment->allocations()->sum('allocated_amount')
+                - (float) $payment->refunds()->sum('total_amount'), 2));
+        }
+
+        if ($totalAllocated > ($availableAmount + 0.0001)) {
             throw ValidationException::withMessages([
-                'allocations_json' => 'Allocated amount cannot exceed payment total amount.',
+                'allocations_json' => $appendOnly
+                    ? 'New allocations cannot exceed the unallocated payment balance.'
+                    : 'Allocated amount cannot exceed payment total amount.',
             ]);
         }
 
@@ -1290,7 +1338,11 @@ class PaymentController extends Controller
                 ]);
             }
 
-            $maxAllocatable = $invoice->outstandingAmount($payment->id);
+            if ($appendOnly && (string) $invoice->user_id !== (string) $payment->user_id) {
+                throw ValidationException::withMessages(['allocations_json' => 'New allocations must belong to the payment’s customer.']);
+            }
+
+            $maxAllocatable = $invoice->outstandingAmount($appendOnly ? null : $payment->id);
 
             if ((float) $requestedAmount > ($maxAllocatable + 0.0001)) {
                 throw ValidationException::withMessages([
@@ -1299,7 +1351,9 @@ class PaymentController extends Controller
             }
         }
 
-        $payment->allocations()->delete();
+        if (! $appendOnly) {
+            $payment->allocations()->delete();
+        }
         if (! empty($allocations)) {
             $payment->allocations()->createMany($allocations);
         }

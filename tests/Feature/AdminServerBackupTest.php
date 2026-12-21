@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\AccountController;
+use App\Http\Middleware\RequirePrivilegedMfa;
 use App\Jobs\RunServerBackup;
 use App\Models\ServerBackupRun;
 use App\Models\User;
@@ -268,9 +270,11 @@ class AdminServerBackupTest extends TestCase
         Queue::assertPushed(RunServerBackup::class, 1);
     }
 
-    public function test_completed_generated_archive_can_be_downloaded(): void
+    public function test_completed_generated_archive_can_be_downloaded_after_fresh_verification(): void
     {
+        config(['security.sensitive_action_mfa' => true]);
         $admin = $this->createAdminUser();
+        $admin->forceFill(['tfa_secret' => 'JBSWY3DPEHPK3PXP'])->save();
         $directory = storage_path('app/backups/generated');
         if (! is_dir($directory)) {
             mkdir($directory, 0775, true);
@@ -287,12 +291,25 @@ class AdminServerBackupTest extends TestCase
             'finished_at' => now(),
         ]);
 
-        $this->actingAs($admin)
-            ->get(route('admin.server.backups.download', $run))
-            ->assertOk()
-            ->assertDownload('media-files.zip');
+        $download = route('admin.server.backups.download', $run, absolute: false);
 
-        @unlink($path);
+        try {
+            $this->actingAs($admin)->withSession(['privileged_mfa' => [
+                'fingerprint' => RequirePrivilegedMfa::fingerprint($admin),
+                'expires' => now()->addHours(10)->timestamp,
+                'confirmed_at' => now()->subMinutes(6)->timestamp,
+            ]])->get($download)
+                ->assertRedirect(route('security.mfa.show'))
+                ->assertSessionHas('security_mfa_return', $download);
+
+            $this->post(route('security.mfa.verify'), [
+                'code' => AccountController::getTFAInstance()->getCode($admin->tfa_secret),
+            ])->assertRedirect($download);
+
+            $this->get($download)->assertOk()->assertDownload('media-files.zip');
+        } finally {
+            @unlink($path);
+        }
     }
 
     public function test_admin_server_backups_page_shows_backup_rollback_action(): void
@@ -365,7 +382,10 @@ class AdminServerBackupTest extends TestCase
             ->assertSee('20260408_011500_incremental_24h')
             ->assertSee('Incremental')
             ->assertSee('fa-rotate-left', false)
-            ->assertSee('download="website_20260321_140000.sql.gz"', false)
+            ->assertSee(route('admin.server.database.download', ['filename' => 'website_20260321_140000.sql.gz']), false)
+            ->assertDontSee('download="website_20260321_140000.sql.gz"', false)
+            ->assertSee('x-bind:href="run.download_url"', false)
+            ->assertDontSee('x-bind:download="run.download_name"', false)
             ->assertSee('Bulk File Download');
     }
 
@@ -556,6 +576,44 @@ class AdminServerBackupTest extends TestCase
         $this->assertStringContainsString($filename, (string) $response->headers->get('Content-Disposition'));
 
         @unlink($path);
+    }
+
+    public function test_background_notices_do_not_offer_completed_zips_missing_from_this_server(): void
+    {
+        $admin = $this->createAdminUser();
+        $path = tempnam(sys_get_temp_dir(), 'backup-notice-');
+
+        try {
+            $base = [
+                'requested_by' => $admin->id,
+                'type' => ServerBackupRun::TYPE_BACKUP_ARCHIVE,
+                'status' => ServerBackupRun::STATUS_COMPLETED,
+                'finished_at' => now(),
+            ];
+            ServerBackupRun::query()->create($base + ['result' => ['archive_path' => $path.'.missing']]);
+            $available = ServerBackupRun::query()->create($base + ['result' => ['archive_path' => $path]]);
+
+            $this->actingAs($admin)->getJson(route('admin.server.background-runs'))
+                ->assertOk()
+                ->assertJsonCount(1, 'runs')
+                ->assertJsonPath('runs.0.id', $available->id);
+            $this->assertDatabaseCount('server_backup_runs', 2);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function test_database_import_returns_success_without_rendering_the_backups_page(): void
+    {
+        $this->mock(DatabaseBackupService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('restoreBackup')->once();
+        });
+        $upload = \Illuminate\Http\UploadedFile::fake()->createWithContent('backup.sql', 'SELECT 1;');
+
+        $this->actingAs($this->createAdminUser())
+            ->post(route('admin.server.database.import'), ['database_backup' => $upload], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertExactJson(['success' => true]);
     }
 
     private function createAdminUser(): User

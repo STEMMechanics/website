@@ -152,6 +152,91 @@ class AdminPaymentInvoiceSelectorTest extends TestCase
         $response->assertOk();
         $response->assertSee('INV-200001', false);
         $response->assertSee('Paid in full', false);
+        $response->assertSee('x-text="selectedInvoiceLabel(allocation)"', false);
+        $response->assertSee('x-on:mousedown.prevent="selectInvoice(option, allocation, index)"', false);
+    }
+
+    public function test_payment_with_adjustments_shows_and_preserves_its_allocation_history_when_saving(): void
+    {
+        $admin = $this->createAdminUser();
+        $customer = User::factory()->create();
+        $original = Invoice::factory()->create([
+            'invoice_number' => 'INV-PAST',
+            'user_id' => $customer->id,
+            'status' => Invoice::STATUS_PAID,
+            'total_amount' => 82.50,
+        ]);
+        $settled = Invoice::factory()->create([
+            'invoice_number' => 'INV-REUSE',
+            'user_id' => $customer->id,
+            'status' => Invoice::STATUS_PAID,
+            'total_amount' => 42,
+        ]);
+        $next = Invoice::factory()->create([
+            'user_id' => $customer->id,
+            'status' => Invoice::STATUS_ISSUED,
+            'total_amount' => 25,
+        ]);
+        $payment = Payment::factory()->create([
+            'user_id' => $customer->id,
+            'payment_method' => Payment::PAYMENT_METHOD_CASH,
+            'total_amount' => 82.50,
+        ]);
+
+        $payment->allocations()->create(['invoice_id' => $original->id, 'allocated_amount' => 82.50]);
+        foreach (['ADJ-ONE', 'ADJ-TWO'] as $number) {
+            $adjustment = \App\Models\TaxAdjustment::factory()->create([
+                'invoice_id' => $original->id, 'adjustment_number' => $number, 'total_amount' => -27.50,
+            ]);
+            $payment->allocations()->create([
+                'invoice_id' => $original->id, 'tax_adjustment_id' => $adjustment->id, 'allocated_amount' => -27.50,
+            ]);
+        }
+        $payment->allocations()->create(['invoice_id' => $settled->id, 'allocated_amount' => 42]);
+
+        $snapshot = fn () => $payment->allocations()->orderBy('id')
+            ->get(['id', 'invoice_id', 'tax_adjustment_id', 'allocated_amount'])->toArray();
+        $before = $snapshot();
+
+        $this->actingAs($admin)->get(route('admin.payment.edit', $payment))
+            ->assertOk()->assertSee('Existing Allocations (Locked)')
+            ->assertSee('Tax Adjustment ADJ-ONE (Invoice INV-PAST)')
+            ->assertSee('Tax Adjustment ADJ-TWO (Invoice INV-PAST)')
+            ->assertSee('Invoice INV-REUSE');
+
+        $update = route('admin.payment.update', $payment);
+        $this->put($update, ['user_id' => $customer->id, 'notes' => 'Verified', 'allocations_json' => '[]'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($before, $snapshot());
+        $this->assertSame('Verified', $payment->fresh()->notes);
+
+        $unrelated = Invoice::factory()->create([
+            'user_id' => User::factory()->create()->id,
+            'status' => Invoice::STATUS_ISSUED,
+            'total_amount' => 20,
+        ]);
+        $this->put($update, [
+            'user_id' => $unrelated->user_id,
+            'allocations_json' => '[]',
+        ])->assertSessionHasErrors('user_id');
+        $this->put($update, [
+            'user_id' => $customer->id,
+            'allocations_json' => json_encode([['invoice_id' => $unrelated->id, 'allocated_amount' => 5]]),
+        ])->assertSessionHasErrors('allocations_json');
+        $this->assertSame($before, $snapshot());
+
+        $this->put($update, [
+            'user_id' => $customer->id,
+            'allocations_json' => json_encode([['invoice_id' => $next->id, 'allocated_amount' => 13.01]]),
+        ])->assertSessionHasErrors('allocations_json');
+        $this->assertSame($before, $snapshot());
+
+        $this->put($update, [
+            'user_id' => $customer->id,
+            'allocations_json' => json_encode([['invoice_id' => $next->id, 'allocated_amount' => 13]]),
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($before, array_slice($snapshot(), 0, 4));
+        $this->assertDatabaseHas('invoice_payment_allocations', ['payment_id' => $payment->id, 'invoice_id' => $next->id, 'allocated_amount' => 13]);
     }
 
     public function test_payment_index_links_allocated_invoice_numbers_to_invoice_edit_pages(): void

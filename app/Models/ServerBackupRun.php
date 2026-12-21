@@ -81,6 +81,22 @@ class ServerBackupRun extends Model
         return true;
     }
 
+    public function shouldShowBackgroundNotice(): bool
+    {
+        if ($this->status !== self::STATUS_COMPLETED || ! in_array($this->type, [
+            self::TYPE_BACKUP_ARCHIVE,
+            self::TYPE_MEDIA_ARCHIVE,
+            self::TYPE_FINANCE_ARCHIVE,
+        ], true)) {
+            return true;
+        }
+
+        // Restoring a database can bring job history across without its files.
+        $archivePath = (string) ($this->result['archive_path'] ?? '');
+
+        return $archivePath !== '' && is_file($archivePath);
+    }
+
     public function payload(): array
     {
         $result = is_array($this->result) ? $this->result : [];

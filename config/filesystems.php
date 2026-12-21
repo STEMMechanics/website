@@ -2,6 +2,8 @@
 
 return [
 
+    'backup_archive_accel_redirect' => (bool) env('BACKUP_ARCHIVE_ACCEL_REDIRECT', false),
+
     /*
     |--------------------------------------------------------------------------
     | Default Filesystem Disk

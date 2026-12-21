@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\Reminder;
-use App\Models\SquareRefundOperation;
 use App\Models\StoreOrder;
 use App\Models\Supplier;
 use App\Models\Ticket;
@@ -229,7 +228,7 @@ class SiteListControls
             ],
             'admin.payment.refunds' => [
                 'All refunds' => (clone $query)->count(),
-                'Unfinished' => (clone $query)->where('status', '!=', SquareRefundOperation::STATUS_COMPLETED)->count(),
+                'Unfinished' => (clone $query)->unfinished()->count(),
             ],
             default => [],
         };
