@@ -34,6 +34,11 @@ class RefundCreditReconciliationTest extends TestCase
         $this->assertSame(2500, $operation->fresh()->unresolvedCents());
         $this->assertTrue(SquareRefundOperation::query()->unfinished()->whereKey($operation->id)->exists());
 
+        $admin = User::factory()->create();
+        UserGroup::query()->create(['user_id' => $admin->id, 'slug' => 'admin']);
+        $this->actingAs($admin)->get(route('admin.payment.refunds'))
+            ->assertOk()->assertSee('Manual refund required.');
+
         $this->assertSame(25.0, DB::transaction(fn () => $credit->applyCreditToInvoice($second, $user, 30)));
         $operation->refresh();
         $this->assertSame([(int) $first->id, (int) $second->id], $operation->credit_reuse_invoice_ids);
@@ -42,11 +47,10 @@ class RefundCreditReconciliationTest extends TestCase
         $this->assertSame(0, $payment->refunds()->count());
         $this->assertSame(0.0, $credit->availableCreditForUser($user));
         $this->assertTrue($operation->isResolvedByCreditReuse());
+        $this->assertStringContainsString('Manual refund required.', $operation->failure_message);
 
-        $admin = User::factory()->create();
-        UserGroup::query()->create(['user_id' => $admin->id, 'slug' => 'admin']);
-        $this->actingAs($admin)->get(route('admin.payment.refunds'))
-            ->assertOk()->assertSee('Credit used:');
+        $this->get(route('admin.payment.refunds'))
+            ->assertOk()->assertSee('Credit used:')->assertDontSee('Manual refund required.');
         $this->get(route('admin.payment.refunds', ['hide_completed' => 1]))
             ->assertOk()->assertDontSee('Credit used:');
         $this->post(route('admin.payment.refunds.complete', $operation), [
@@ -108,8 +112,8 @@ class RefundCreditReconciliationTest extends TestCase
             'idempotency_key' => 'reuse-'.(string) $payment->id,
             'status' => SquareRefundOperation::STATUS_FAILED,
             'requested_cents' => 4000,
+            'failure_message' => 'Payment was not processed through Square. Manual refund required.',
             'refunded_cents' => 0,
-            'failure_message' => 'Original refund failure',
         ]);
 
         return [$user, $payment, $operation];
