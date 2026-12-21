@@ -7,6 +7,7 @@ use App\Mail\PaymentReceiptPdf;
 use App\Models\InvoicePaymentAllocation;
 use App\Models\SquareIgnoredPayment;
 use App\Models\SquareRefundOperation;
+use App\Services\RefundCreditReconciliation;
 use App\Models\SquareWebhookEvent;
 use App\Models\Payment;
 use App\Models\Invoice;
@@ -247,7 +248,7 @@ class PaymentController extends Controller
         app(\App\Services\SiteListControls::class)->capturePresetCounts($query);
         $displayQuery = clone $query;
         if ($hideCompleted) {
-            $displayQuery->where('status', '!=', SquareRefundOperation::STATUS_COMPLETED);
+            $displayQuery->unfinished();
         }
 
         $manualRefunds = $displayQuery
@@ -262,14 +263,20 @@ class PaymentController extends Controller
                 SquareRefundOperation::STATUS_MANUAL_REQUIRED,
                 SquareRefundOperation::STATUS_FAILED,
             ])
+            ->unfinished()
             ->whereNull('notification_silenced_at')
             ->count();
         $pendingCount = (clone $summaryQuery)
             ->where('status', SquareRefundOperation::STATUS_PENDING)
             ->count();
         $completedCount = (clone $summaryQuery)
-            ->where('status', SquareRefundOperation::STATUS_COMPLETED)
-            ->count();
+            ->where(function ($builder): void {
+                $builder->where('status', SquareRefundOperation::STATUS_COMPLETED)
+                    ->orWhere(function ($credit): void {
+                        $credit->where('credit_reused_cents', '>', 0)
+                            ->whereColumn('credit_reused_cents', '>=', 'requested_cents');
+                    });
+            })->count();
         $manualRefundTotal = (float) ((clone $summaryQuery)->sum('requested_cents') / 100);
 
         return view('admin.payment.refunds', [
@@ -285,7 +292,7 @@ class PaymentController extends Controller
 
     public function silenceManualRefundAlert(SquareRefundOperation $manualRefund): RedirectResponse
     {
-        if (! in_array($manualRefund->status, [
+        if ($manualRefund->isResolvedByCreditReuse() || ! in_array($manualRefund->status, [
             SquareRefundOperation::STATUS_FAILED,
             SquareRefundOperation::STATUS_MANUAL_REQUIRED,
         ], true)) {
@@ -310,7 +317,7 @@ class PaymentController extends Controller
 
     public function restoreManualRefundAlert(SquareRefundOperation $manualRefund): RedirectResponse
     {
-        if (! in_array($manualRefund->status, [
+        if ($manualRefund->isResolvedByCreditReuse() || ! in_array($manualRefund->status, [
             SquareRefundOperation::STATUS_FAILED,
             SquareRefundOperation::STATUS_MANUAL_REQUIRED,
         ], true)) {
@@ -335,7 +342,7 @@ class PaymentController extends Controller
 
     public function completeManualRefund(Request $request, SquareRefundOperation $manualRefund): RedirectResponse
     {
-        if (! in_array($manualRefund->status, [
+        if ($manualRefund->isResolvedByCreditReuse() || ! in_array($manualRefund->status, [
             SquareRefundOperation::STATUS_FAILED,
             SquareRefundOperation::STATUS_MANUAL_REQUIRED,
         ], true)) {
@@ -370,7 +377,7 @@ class PaymentController extends Controller
             return redirect()->back();
         }
 
-        $requestedAmount = round(((int) $manualRefund->requested_cents) / 100, 2);
+        $requestedAmount = round($manualRefund->unresolvedCents() / 100, 2);
         $remainingRefundable = $this->remainingRefundableAmount($originalPayment);
         $maxRefundAmount = min($requestedAmount, $remainingRefundable);
 
@@ -411,6 +418,21 @@ class PaymentController extends Controller
 
         $refundPayment = null;
         DB::transaction(function () use (&$refundPayment, $manualRefund, $originalPayment, $refundAmount, $reason, $paymentMethod, $receivedOn, $reference, $leaveAsCredit): void {
+            // Serialize with customer credit allocation before accepting an admin resolution.
+            $originalPayment = Payment::query()->lockForUpdate()->findOrFail($originalPayment->id);
+            app(RefundCreditReconciliation::class)->refresh($originalPayment);
+            $manualRefund = SquareRefundOperation::query()->lockForUpdate()->findOrFail($manualRefund->id);
+
+            if (! in_array($manualRefund->status, [
+                SquareRefundOperation::STATUS_FAILED,
+                SquareRefundOperation::STATUS_MANUAL_REQUIRED,
+            ], true) || $manualRefund->isResolvedByCreditReuse()
+                || $refundAmount > min($manualRefund->unresolvedCents() / 100, $this->remainingRefundableAmount($originalPayment)) + 0.0001) {
+                throw ValidationException::withMessages([
+                    'amount' => 'This refund balance changed. Refresh the queue before recording a refund.',
+                ]);
+            }
+
             if ($leaveAsCredit) {
                 $manualRefund->status = SquareRefundOperation::STATUS_COMPLETED;
                 $manualRefund->refunded_cents = 0;
@@ -560,6 +582,7 @@ class PaymentController extends Controller
             $payment->save();
 
             $this->syncAllocations($payment, $request);
+            app(RefundCreditReconciliation::class)->refresh($payment);
         });
 
         if ($emailReceipt && $payment instanceof Payment && $this->sendPaymentReceiptEmail($payment) === false) {
@@ -710,6 +733,7 @@ class PaymentController extends Controller
             $payment->cleared_at = $this->resolveClearedAt($payment, $validated, $request);
             $payment->save();
             $this->syncAllocations($payment, $request);
+            app(RefundCreditReconciliation::class)->refresh($payment);
         });
 
         $shouldEmailReceipt = $request->boolean('email_receipt', false);
