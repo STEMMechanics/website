@@ -30,7 +30,7 @@
         h1{font-size:clamp(1.8rem,5vw,3.75rem);line-height:1.15;margin:1.25rem 0 0;letter-spacing:-.035em}
         .wall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.7rem,1.4vw,1.2rem)}
         figure{position:relative;margin:0;overflow:hidden;border-radius:.4rem;background:#36251b;border:1px solid #70543f}
-        figure img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+        figure img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover}
         figcaption{padding:.65rem .8rem;color:var(--paper);font-weight:700;font-size:clamp(.85rem,1.8vw,1.06rem)}
         .brand:focus-visible,figure:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
         @media (max-width:59rem){.wall{grid-template-columns:repeat(2,minmax(0,1fr))}}
