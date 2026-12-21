@@ -79,14 +79,15 @@ class EndOfDaysSiteTest extends TestCase
     public function test_workshop_portfolio_is_available_only_in_closed_mode(): void
     {
         $this->get('/')->assertOk()->assertDontSee('See what we made');
+        $this->get('/portfolio')->assertNotFound();
         $this->get('/work')->assertNotFound();
 
         $this->enableMode();
 
-        $this->get('/')->assertOk()->assertSee('href="/work"', false)
+        $this->get('/')->assertOk()->assertSee('href="/portfolio"', false)
             ->assertSee('class="gallery-link"', false)
             ->assertSee('aria-label="See what we made"', false);
-        $this->get('/work')->assertOk()
+        $this->get('/portfolio')->assertOk()
             ->assertSeeText('See what we made')
             ->assertSeeText('Operation Game')
             ->assertSeeText('Popsicle Bridges')
@@ -106,8 +107,10 @@ class EndOfDaysSiteTest extends TestCase
         foreach ($photos as [, $filename]) {
             $this->assertFileExists(public_path('finale/assets/work/'.$filename.'.webp'));
         }
-        $this->head('/work')->assertOk();
-        $this->post('/work')->assertStatus(405);
+        $this->head('/portfolio')->assertOk();
+        $this->get('/work')->assertRedirect('/portfolio');
+        $this->head('/work')->assertRedirect('/portfolio');
+        $this->post('/portfolio')->assertStatus(405);
     }
 
     public function test_non_admin_cannot_sign_in_with_password_or_existing_email_link(): void

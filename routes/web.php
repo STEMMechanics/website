@@ -202,11 +202,16 @@ Route::get('/api/stemcraft/status', [StemcraftStatusController::class, 'show'])-
 Route::redirect('/stemcraft/leaderboards', '/stemcraft', 301)->name('stemcraft.leaderboards');
 Route::redirect('/stemcraft/punishments', '/stemcraft', 301)->name('stemcraft.punishments');
 Route::redirect('/account/stemcraft', '/stemcraft/join', 301);
-Route::get('/work', function () {
+Route::get('/portfolio', function () {
     abort_unless(\App\Support\EndOfDays::enabled(), 404);
 
     return view('end-of-days.work');
-})->name('end-of-days.work');
+})->name('end-of-days.portfolio');
+Route::get('/work', function () {
+    abort_unless(\App\Support\EndOfDays::enabled(), 404);
+
+    return redirect()->route('end-of-days.portfolio');
+})->name('end-of-days.portfolio-legacy');
 Route::get('/minecraft', [MinecraftArchiveController::class, 'index'])->name('minecraft.archive');
 Route::get('/minecraft/downloads/{filename}', [MinecraftArchiveController::class, 'download'])
     ->where('filename', MinecraftArchiveFiles::FILENAME_SEGMENT)->name('minecraft.archive.download');

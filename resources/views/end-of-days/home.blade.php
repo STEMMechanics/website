@@ -77,7 +77,7 @@
         <a href="mailto:{{ str_replace('%40', '@', rawurlencode($copy['contact_email'])) }}">{{ $copy['contact_email'] }}</a>
       @endif
     </section>
-    <a class="gallery-link" href="{{ route('end-of-days.work', [], false) }}" aria-label="See what we made" title="See what we made">
+    <a class="gallery-link" href="{{ route('end-of-days.portfolio', [], false) }}" aria-label="See what we made" title="See what we made">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m3 17 5-4 3 3 4.5-5 5.5 5"/>
       </svg>
