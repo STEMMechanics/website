@@ -67,6 +67,7 @@
       @if($copy['signoff'] !== '')
         <p class="copy signoff">{{ $copy['signoff'] }}</p>
       @endif
+      <p><a href="{{ route('end-of-days.work', [], false) }}">See what we made</a></p>
       @if(filter_var($copy['contact_email'], FILTER_VALIDATE_EMAIL))
         <a href="mailto:{{ str_replace('%40', '@', rawurlencode($copy['contact_email'])) }}">{{ $copy['contact_email'] }}</a>
       @endif

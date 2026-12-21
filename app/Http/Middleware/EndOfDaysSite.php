@@ -35,7 +35,7 @@ final class EndOfDaysSite
             return redirect('/minecraft');
         }
 
-        if ($request->routeIs('minecraft.archive', 'login', 'login.store', 'logout', 'logout.show', 'view-as.exit')) {
+        if ($request->routeIs('end-of-days.work', 'minecraft.archive', 'login', 'login.store', 'logout', 'logout.show', 'view-as.exit')) {
             return $next($request);
         }
 

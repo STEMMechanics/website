@@ -26,3 +26,17 @@ location ~ "^/_private_stemcraft_archives/(?<stemcraft_archive>[A-Za-z0-9][A-Za-
 Verify the internal file URL is not publicly accessible and that the PHP upstream honors `X-Accel-Redirect`. Then enable `STEMCRAFT_ARCHIVE_ACCEL_REDIRECT=true` in Laravel’s server environment and rebuild its configuration cache. The public archive URL uses the exact ZIP filename, and Laravel still checks the published record and file identity on every request. Verify a public range request returns `206`, ZIP attachment headers and private/no-store caching. To revert to PHP streaming, disable the flag and rebuild the cache before removing the Nginx location.
 
 Before enabling publicly, confirm a working administrator sign-in with MFA, test an existing invoice/receipt and ticket link, and check an archive download and the next expected Square delivery. Purge any public HTML cached by the edge if necessary; do not cache signed or payment responses. To roll back, turn the same option off.
+
+### Workshop portfolio
+
+With End of Days enabled, **See what we made** on the farewell page opens `/work`.
+The gallery is curated in `resources/views/end-of-days/work.blade.php`. It does not
+pull from bookings, unpublished workshops, or participant galleries. Add or replace
+optimised images in `public/finale/assets/work/` and provide a workshop title, visual
+description and actual image dimensions. Keep dates and venues out of the captions.
+Use workshop builds and hands-only images wherever possible. Do not add photos
+with identifiable participants unless cleared for ongoing public portfolio use.
+
+The initial six photos were selected from existing public STEMMechanics workshop
+cover images. They are served locally so the test and live sites do not rely on
+the old workshop pages or the media download route.
