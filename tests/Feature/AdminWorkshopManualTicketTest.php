@@ -126,6 +126,13 @@ class AdminWorkshopManualTicketTest extends TestCase
         $response->assertSee('role="combobox"', false);
         $response->assertDontSee('Free tickets are created as active tickets with no invoice.');
         $response->assertSee('Email customer about this cancellation');
+
+        foreach (['edit', 'allocation.edit', 'run-sheet', 'attendance'] as $section) {
+            $response->assertSee('href="'.route('admin.workshop.'.$section, $workshop).'"', false);
+        }
+        foreach (['files', 'photos'] as $section) {
+            $response->assertSee('href="'.route('admin.workshop.media', ['workshop' => $workshop, 'section' => $section]).'"', false);
+        }
     }
 
     public function test_admin_workshop_ticket_screen_links_invoiced_tickets_to_the_invoice_edit_page(): void

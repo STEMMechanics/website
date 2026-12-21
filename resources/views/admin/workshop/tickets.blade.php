@@ -1,4 +1,5 @@
 @php
+    $workshopTabs = \App\Support\WorkshopNavigation::tabs($workshop);
     $defaultBulkEmailSubject = 'A message about the '.trim((string) ($workshop->title ?? 'workshop'));
     $createTicketModalOpen = old('manual_ticket_type') !== null || $errors->has('manual_ticket_type');
     $bulkEmailModalOpen = $errors->has('email_subject') || $errors->has('email_message');
@@ -16,7 +17,7 @@
 @endphp
 
 <x-layout>
-    <x-mast backRoute="admin.workshop.index" backTitle="Workshops">Workshop Tickets
+    <x-mast backRoute="admin.workshop.index" backTitle="Workshops" :tabs="$workshopTabs">Workshop Tickets
         <x-slot:description>@include('admin.workshop.partials.mast-context', ['workshop' => $workshop])</x-slot:description>
         <x-slot:actions>
             <x-ui.button type="button" color="mast" class="gap-2" aria-haspopup="dialog" aria-controls="workshop-create-ticket-dialog" x-data x-on:click.prevent="$dispatch('open-create-workshop-ticket')">
