@@ -137,7 +137,6 @@
                                 <div class="text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">Amounts</div>
                                 @if((int) $manualRefund->credit_reused_cents > 0)
                                     <div class="font-semibold text-gray-950">Remaining: {{ money($needsManualAction ? $refundAmount : 0) }}</div>
-                                    <div class="text-xs text-gray-600">Originally requested: {{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
                                 @else
                                     <div class="mt-1 font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
                                 @endif
@@ -363,7 +362,6 @@
                                 <td class="align-top text-center!">
                                     @if((int) $manualRefund->credit_reused_cents > 0)
                                         <div class="font-semibold text-gray-950">Remaining: {{ money($needsManualAction ? $refundAmount : 0) }}</div>
-                                        <div class="text-xs text-gray-600">Originally requested: {{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
                                     @else
                                         <div class="font-semibold text-gray-950">{{ money(((int) $manualRefund->requested_cents) / 100) }}</div>
                                     @endif

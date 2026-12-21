@@ -136,7 +136,7 @@ class RefundCreditReconciliationTest extends TestCase
         $admin = User::factory()->create();
         UserGroup::query()->create(['user_id' => $admin->id, 'slug' => 'admin']);
         $this->actingAs($admin)->get(route('admin.payment.refunds', ['hide_completed' => 1]))
-            ->assertOk()->assertSee('Remaining: $13.00')->assertDontSee('Remaining: $0.00');
+            ->assertOk()->assertSee('Remaining: $13.00')->assertDontSee('Remaining: $0.00')->assertDontSee('Originally requested:');
     }
 
     private function failedRefund(): array
