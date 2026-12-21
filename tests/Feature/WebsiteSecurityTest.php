@@ -78,6 +78,9 @@ class WebsiteSecurityTest extends TestCase
             'confirmed_at' => now()->subMinutes(6)->timestamp,
         ]]);
         $this->get(route('admin.server.database.download', 'missing.sql.gz'))->assertRedirect(route('security.mfa.show'));
+        $this->get(route('security.mfa.show'))->assertOk()
+            ->assertSeeText('Verify account')
+            ->assertDontSee('id="sm-background-run-notice"', false);
         $this->post(route('admin.user.store'), ['firstname' => 'Test', 'email' => 'new-admin@example.test', 'groups' => 'Admin'])
             ->assertRedirect(route('security.mfa.show'));
         $this->assertDatabaseMissing('users', ['email' => 'new-admin@example.test']);
