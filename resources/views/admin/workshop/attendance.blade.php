@@ -70,6 +70,7 @@
         return str_starts_with($key, 'ticket_ids')
             || str_starts_with($key, 'attended_ticket_ids')
             || str_starts_with($key, 'existing_payment_ids')
+            || $key === 'account_credit_amount'
             || str_starts_with($key, 'payments')
             || $key === 'mark_attended';
     });
@@ -153,7 +154,7 @@
                     @if($hasPaymentErrors)
                         <div class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                             <div class="font-semibold">Could not save ticket payment</div>
-                            <div class="mt-1">{{ $errors->first('ticket_ids') ?: $errors->first('attended_ticket_ids') ?: $errors->first('existing_payment_ids') ?: $errors->first('payments') ?: $errors->first('payments.*.amount') ?: $errors->first('payments.*.method') }}</div>
+                            <div class="mt-1">{{ $errors->first('ticket_ids') ?: $errors->first('attended_ticket_ids') ?: $errors->first('existing_payment_ids') ?: $errors->first('account_credit_amount') ?: $errors->first('payments') ?: $errors->first('payments.*.amount') ?: $errors->first('payments.*.method') }}</div>
                         </div>
                     @endif
                     <div>
@@ -430,7 +431,7 @@
                             <div class="flex items-start justify-between gap-4">
                                 <div>
                                     <h3 class="text-xl font-semibold text-gray-900">Record Ticket Payment</h3>
-                            <p class="mt-1 text-sm text-gray-600">Create one or more payment entries and allocate them to the selected tickets' invoice balance.</p>
+                            <p class="mt-1 text-sm text-gray-600">Apply account credit or record money received against the selected tickets.</p>
                         </div>
                         <x-ui.button size="icon-small" aria-label="Close ticket payment" variant="text" color="secondary" type="button"  x-on:click="paymentModalOpen = false">
                             <i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i>
@@ -440,7 +441,7 @@
                     @if($hasPaymentErrors)
                         <div class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                             <div class="font-semibold">Could not save ticket payment</div>
-                            <div class="mt-1">{{ $errors->first('ticket_ids') ?: $errors->first('attended_ticket_ids') ?: $errors->first('existing_payment_ids') ?: $errors->first('payments') ?: $errors->first('payments.*.amount') ?: $errors->first('payments.*.method') }}</div>
+                            <div class="mt-1">{{ $errors->first('ticket_ids') ?: $errors->first('attended_ticket_ids') ?: $errors->first('existing_payment_ids') ?: $errors->first('account_credit_amount') ?: $errors->first('payments') ?: $errors->first('payments.*.amount') ?: $errors->first('payments.*.method') }}</div>
                         </div>
                     @endif
 
@@ -574,6 +575,21 @@
                                     </div>
                                     <div class="mt-2 text-xs text-red-600" x-show="eftposPaymentsError" x-text="eftposPaymentsError"></div>
                                     <div class="mt-1 text-xs text-gray-500" x-show="eftposPaymentsLastRefreshedAt" x-text="'Last refreshed ' + eftposPaymentsLastRefreshedAt"></div>
+                                </div>
+
+                                <div class="mt-4 rounded-2xl border border-sky-200 bg-sky-50 p-4"
+                                    x-show="showAccountCredit()" x-cloak>
+                                    <label class="flex items-start gap-3">
+                                        <x-ui.checkbox bare small name="" x-model="useAccountCredit"
+                                            x-bind:disabled="hasCompPaymentLine() || selectedExistingPaymentIds.length > 0" />
+                                        <span>
+                                            <span class="block text-sm font-semibold text-gray-900">Use account credit</span>
+                                            <span class="block text-xs text-gray-600" x-text="'$' + accountCreditAvailable.toFixed(2) + ' available'"></span>
+                                            <span class="block text-xs text-gray-600" x-show="useAccountCredit"
+                                                x-text="'$' + accountCreditToApply().toFixed(2) + ' will be applied to this invoice.'"></span>
+                                        </span>
+                                    </label>
+                                    <input type="hidden" name="account_credit_amount" x-bind:value="accountCreditToApply().toFixed(2)">
                                 </div>
 
                                 <div class="mt-5 space-y-3">
@@ -873,6 +889,9 @@ window.SM.whenAlpineReady(function () {
                     lastAttendanceSavedAtDisplay: null,
                     paymentMethodOptions: @js($paymentMethodOptions),
                     availableEftposPayments: @js($availableEftposPayments),
+                    accountCreditAvailable: 0,
+                    accountCreditInvoiceId: null,
+                    useAccountCredit: @js((float) old('account_credit_amount', 0) > 0),
                     eftposPaymentsRefreshUrl: @js(route('admin.workshop.attendance.eftpos-payments', $workshop)),
                     eftposPaymentsLoading: false,
                     eftposPaymentsError: '',
@@ -969,6 +988,8 @@ window.SM.whenAlpineReady(function () {
                             return;
                         }
 
+                        const selectionKey = this.selectedPaymentTicketIds.join(',');
+                        const invoiceId = this.selectedInvoiceSummary()[0]?.id ?? null;
                         this.eftposPaymentsLoading = true;
                         this.eftposPaymentsError = '';
 
@@ -985,6 +1006,9 @@ window.SM.whenAlpineReady(function () {
                                 throw new Error(String(payload?.message || 'Could not refresh EFTPOS transactions.'));
                             }
 
+                            if (selectionKey !== this.selectedPaymentTicketIds.join(',')) return;
+                            this.accountCreditAvailable = this.toNumber(payload.accountCreditAvailable);
+                            this.accountCreditInvoiceId = invoiceId;
                             this.availableEftposPayments = Array.isArray(payload?.availableEftposPayments)
                                 ? payload.availableEftposPayments
                                 : [];
@@ -993,6 +1017,9 @@ window.SM.whenAlpineReady(function () {
                             this.eftposPaymentsError = error?.message || 'Could not refresh EFTPOS transactions.';
                         } finally {
                             this.eftposPaymentsLoading = false;
+                            if (this.paymentModalOpen && selectionKey !== this.selectedPaymentTicketIds.join(',')) {
+                                void this.refreshAvailableEftposPayments();
+                            }
                         }
                     },
                     normalizeUserId(value) {
@@ -1372,8 +1399,18 @@ window.SM.whenAlpineReady(function () {
                             }
                         });
                     },
+                    showAccountCredit() {
+                        const invoices = this.selectedInvoiceSummary();
+                        return invoices.length === 1 && invoices[0].id === this.accountCreditInvoiceId
+                            && this.accountCreditAvailable > 0;
+                    },
+                    accountCreditToApply() {
+                        if (!this.useAccountCredit || !this.showAccountCredit()
+                            || this.hasCompPaymentLine() || this.selectedExistingPaymentIds.length > 0) return 0;
+                        return Math.max(0, Math.min(this.accountCreditAvailable, this.selectedOutstandingTotal() - this.paymentLinesTotal()));
+                    },
                     paymentSourcesTotal() {
-                        return this.selectedExistingPaymentsTotal() + this.paymentLinesTotal();
+                        return this.selectedExistingPaymentsTotal() + this.paymentLinesTotal() + this.accountCreditToApply();
                     },
                     recommendedPaymentAmount() {
                         const attendedTotal = this.selectedAttendedTicketTotal();
@@ -1438,6 +1475,9 @@ window.SM.whenAlpineReady(function () {
                         }
 
                         this.selectedExistingPaymentIds = [];
+                        this.accountCreditAvailable = 0;
+                        this.accountCreditInvoiceId = null;
+                        this.useAccountCredit = false;
                         this.resetPaymentLines();
                         this.seedPaymentAttendance();
                         this.emailReceiptChecked = false;

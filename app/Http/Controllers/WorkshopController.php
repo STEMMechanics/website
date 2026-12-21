@@ -23,6 +23,7 @@ use App\Models\Workshop;
 use App\Models\WorkshopAttendance;
 use App\Models\WorkshopCategory;
 use App\Models\WorkshopInterest;
+use App\Services\AccountCreditService;
 use App\Services\AdminWorkshopTicketService;
 use App\Services\DocumentNumberService;
 use App\Services\Finance\GstRate;
@@ -3520,6 +3521,7 @@ class WorkshopController extends Controller
         if ($selectedTicketIds === []) {
             return response()->json([
                 'availableEftposPayments' => [],
+                'accountCreditAvailable' => 0,
                 'selectedTicketIds' => [],
                 'refreshedAtDisplay' => now()->format('M j, Y g:i a'),
             ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -3535,8 +3537,13 @@ class WorkshopController extends Controller
         [$attendanceInvoiceMeta, $relevantInvoiceUserIds] = $this->buildAttendanceInvoiceContext($tickets);
         $availableEftposPayments = $this->buildAttendanceEftposPaymentOptions($relevantInvoiceUserIds);
 
+        $invoices = $tickets->pluck('invoice')->unique('id');
+        $invoice = $invoices->count() === 1 ? $invoices->first() : null;
+        $creditUser = $invoice instanceof Invoice ? $invoice->user : null;
+
         return response()->json([
             'availableEftposPayments' => $availableEftposPayments,
+            'accountCreditAvailable' => app(AccountCreditService::class)->availableCreditForUser($creditUser, clearedOnly: true),
             'selectedTicketIds' => $tickets->pluck('id')
                 ->map(fn ($id): int => (int) $id)
                 ->values()
@@ -3760,6 +3767,7 @@ class WorkshopController extends Controller
             'attended_ticket_ids.*' => ['integer', 'min:1'],
             'existing_payment_ids' => ['nullable', 'array'],
             'existing_payment_ids.*' => ['integer', 'min:1'],
+            'account_credit_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,2'],
             'payments' => ['nullable', 'array'],
             'payments.*.method' => ['required', Rule::in(array_merge(Payment::PAYMENT_METHODS, [self::ATTENDANCE_PAYMENT_METHOD_COMP]))],
             'payments.*.amount' => ['required', 'numeric', 'min:0'],
@@ -3883,6 +3891,18 @@ class WorkshopController extends Controller
             ->filter(fn (array $line): bool => $line['amount'] > 0.0001)
             ->values();
 
+        $requestedCredit = round((float) ($validated['account_credit_amount'] ?? 0), 2);
+        if ($requestedCredit > 0 && (count($invoiceIds) !== 1 || $resolvedUserId === null)) {
+            throw ValidationException::withMessages([
+                'account_credit_amount' => 'Select a single invoice linked to the customer’s account to use account credit.',
+            ]);
+        }
+        if ($requestedCredit > 0 && ($compPaymentLines->isNotEmpty() || $selectedExistingPaymentIds !== [])) {
+            throw ValidationException::withMessages([
+                'account_credit_amount' => 'Account credit cannot be combined with a waiver or a linked EFTPOS transaction. Save those separately.',
+            ]);
+        }
+
         if ($compPaymentLines->isNotEmpty()) {
             if ($selectedExistingPaymentIds !== [] || $recordedPaymentLines->isNotEmpty()) {
                 throw ValidationException::withMessages([
@@ -3891,7 +3911,7 @@ class WorkshopController extends Controller
             }
         }
 
-        if ($compPaymentLines->isEmpty() && $recordedPaymentLines->isEmpty() && $selectedExistingPaymentIds === []) {
+        if ($compPaymentLines->isEmpty() && $recordedPaymentLines->isEmpty() && $selectedExistingPaymentIds === [] && $requestedCredit <= 0) {
             throw ValidationException::withMessages([
                 'payments' => $paymentRows->isNotEmpty()
                     ? 'Enter a payment amount greater than $0.00, or choose Waived.'
@@ -4088,10 +4108,32 @@ class WorkshopController extends Controller
                 $syncAttendance,
                 $markAttended,
                 $now,
+                $requestedCredit,
+                $totalPaymentAmount,
                 &$receiptEmailPayloads
             ): void {
-                $courseAttendance();
                 $remainingByInvoice = $outstandingByInvoiceId;
+                if ($requestedCredit > 0) {
+                    $invoiceId = (int) array_key_first($outstandingByInvoiceId);
+                    $invoice = Invoice::query()->lockForUpdate()->find($invoiceId);
+                    if (! $invoice instanceof Invoice || (string) $invoice->user_id !== $resolvedUserId) {
+                        throw ValidationException::withMessages(['account_credit_amount' => 'The invoice account changed. Refresh and try again.']);
+                    }
+
+                    $outstanding = round((float) $invoice->outstandingAmount(), 2);
+                    if ($requestedCredit + $totalPaymentAmount > $outstanding + 0.0001) {
+                        throw ValidationException::withMessages(['account_credit_amount' => 'Account credit and new payments cannot exceed the invoice balance.']);
+                    }
+
+                    $applied = app(AccountCreditService::class)->applyCreditToInvoice($invoice, $invoice->user, $requestedCredit, clearedOnly: true);
+                    if ($applied < $requestedCredit - 0.0001) {
+                        throw ValidationException::withMessages(['account_credit_amount' => 'Available account credit changed. Check the balance and try again.']);
+                    }
+
+                    $remainingByInvoice[$invoiceId] = round($outstanding - $applied, 2);
+                }
+
+                $courseAttendance();
 
                 foreach ($selectedExistingPaymentIds as $paymentId) {
                     $existingPayment = Payment::query()->lockForUpdate()->find($paymentId);
@@ -4256,6 +4298,9 @@ class WorkshopController extends Controller
         }
 
         $messageParts = [];
+        if ($requestedCredit > 0) {
+            $messageParts[] = 'using $'.number_format($requestedCredit, 2).' in account credit';
+        }
         if ($selectedExistingPaymentIds !== []) {
             $messageParts[] = 'linked '.count($selectedExistingPaymentIds).' existing EFTPOS transaction'.(count($selectedExistingPaymentIds) === 1 ? '' : 's');
         }
@@ -4267,7 +4312,7 @@ class WorkshopController extends Controller
         }
         $appliedTotal = $usingCompPayment
             ? round($compAppliedTotal, 2)
-            : round(min($totalOutstanding, max(0, ($totalOutstanding - $remainingAfterExisting) + $totalPaymentAmount)), 2);
+            : round(min($totalOutstanding, max(0, ($totalOutstanding - $remainingAfterExisting) + $totalPaymentAmount + $requestedCredit)), 2);
 
         session()->flash(
             'message',

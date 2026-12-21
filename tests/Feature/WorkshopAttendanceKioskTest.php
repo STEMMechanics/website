@@ -1095,6 +1095,85 @@ class WorkshopAttendanceKioskTest extends TestCase
         $this->assertSame(0, Payment::query()->where('kind', Payment::KIND_PAYMENT)->count());
     }
 
+    public function test_attendance_spends_existing_customer_credit_without_creating_a_payment(): void
+    {
+        $admin = $this->createAdminUser();
+        $workshop = $this->createWorkshop('tickets');
+        $customer = User::factory()->create();
+        $invoice = Invoice::factory()->create(['user_id' => $customer->id, 'status' => Invoice::STATUS_ISSUED, 'total_amount' => 42]);
+        $ticket = Ticket::factory()->create([
+            'user_id' => $customer->id, 'workshop_id' => $workshop->id,
+            'invoice_id' => $invoice->id, 'status' => Ticket::STATUS_PENDING_DOOR, 'attended_at' => null,
+        ]);
+        $credits = Payment::factory()->count(2)->create([
+            'user_id' => $customer->id, 'payment_method' => Payment::PAYMENT_METHOD_CASH, 'total_amount' => 27.50,
+        ])->sortBy('id')->values();
+        Payment::factory()->create([
+            'user_id' => User::factory()->create()->id, 'payment_method' => Payment::PAYMENT_METHOD_CASH, 'total_amount' => 90,
+        ]);
+        Payment::factory()->create([
+            'user_id' => $customer->id, 'payment_method' => Payment::PAYMENT_METHOD_BANK_TRANSFER, 'cleared_at' => null, 'total_amount' => 90,
+        ]);
+
+        Queue::fake();
+        $this->actingAs($admin)->get(route('admin.workshop.attendance', $workshop))
+            ->assertOk()->assertSee('Use account credit');
+        $this->getJson(route('admin.workshop.attendance.eftpos-payments', [$workshop, 'ticket_ids' => [$ticket->id]]))
+            ->assertOk()->assertJsonPath('accountCreditAvailable', 55);
+
+        $data = [
+            'ticket_ids' => [$ticket->id], 'account_credit_amount' => '42.00',
+            'sync_attendance' => 1, 'attended_ticket_ids' => [$ticket->id],
+        ];
+        $this->post(route('admin.workshop.attendance.payments', $workshop), array_replace($data, ['account_credit_amount' => '42.01']))
+            ->assertSessionHasErrors('account_credit_amount');
+        $this->assertDatabaseMissing('invoice_payment_allocations', ['invoice_id' => $invoice->id]);
+
+        $this->post(route('admin.workshop.attendance.payments', $workshop), $data)
+            ->assertRedirect(route('admin.workshop.attendance', $workshop))->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('payments', 4);
+        $this->assertDatabaseHas('invoice_payment_allocations', [
+            'invoice_id' => $invoice->id, 'payment_id' => $credits[0]->id, 'allocated_amount' => 27.50,
+        ]);
+        $this->assertDatabaseHas('invoice_payment_allocations', [
+            'invoice_id' => $invoice->id, 'payment_id' => $credits[1]->id, 'allocated_amount' => 14.50,
+        ]);
+        $this->assertSame(Invoice::STATUS_PAID, $invoice->fresh()->status);
+        $this->assertNotNull($ticket->fresh()->attended_at);
+        $this->assertSame(13.0, app(\App\Services\AccountCreditService::class)->availableCreditForUser($customer, clearedOnly: true));
+        Queue::assertNotPushed(SendEmail::class);
+    }
+
+    public function test_attendance_rolls_back_if_credit_is_no_longer_available_and_can_split_with_cash(): void
+    {
+        $admin = $this->createAdminUser();
+        $workshop = $this->createWorkshop('tickets');
+        $customer = User::factory()->create();
+        $invoice = Invoice::factory()->create(['user_id' => $customer->id, 'status' => Invoice::STATUS_ISSUED, 'total_amount' => 42]);
+        $ticket = Ticket::factory()->create([
+            'user_id' => $customer->id, 'workshop_id' => $workshop->id,
+            'invoice_id' => $invoice->id, 'status' => Ticket::STATUS_PENDING_DOOR, 'attended_at' => null,
+        ]);
+        $original = Payment::factory()->create([
+            'user_id' => $customer->id, 'payment_method' => Payment::PAYMENT_METHOD_CASH, 'total_amount' => 25,
+        ]);
+        $data = ['ticket_ids' => [$ticket->id], 'mark_attended' => 1];
+        $this->actingAs($admin)->post(route('admin.workshop.attendance.payments', $workshop), $data + ['account_credit_amount' => '40.00'])
+            ->assertSessionHasErrors('account_credit_amount');
+        $this->assertDatabaseMissing('invoice_payment_allocations', ['invoice_id' => $invoice->id]);
+        $this->assertNull($ticket->fresh()->attended_at);
+
+        $this->post(route('admin.workshop.attendance.payments', $workshop), $data + [
+            'account_credit_amount' => '25.00',
+            'payments' => [['method' => Payment::PAYMENT_METHOD_CASH, 'amount' => '17.00']],
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('payments', 2);
+        $this->assertDatabaseHas('invoice_payment_allocations', [
+            'invoice_id' => $invoice->id, 'payment_id' => $original->id, 'allocated_amount' => 25,
+        ]);
+        $this->assertSame(Invoice::STATUS_PAID, $invoice->fresh()->status);
+    }
+
     public function test_admin_can_link_existing_unallocated_eftpos_payment_from_attendance(): void
     {
         $admin = $this->createAdminUser();
