@@ -41,5 +41,12 @@
         "react-dom": "^19.3.1",
         "sweetalert2": "^11.26.25",
         "tailwindcss": "^4.3.3"
+    },
+    "overrides": {
+        "fabric": {
+            "jsdom": {
+                "parse5": "8.1.1"
+            }
+        }
     }
 }
