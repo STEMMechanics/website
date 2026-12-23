@@ -195,8 +195,8 @@
                         <x-admin.workshop-blueprint-actions
                             revert-action="resetToTemplate()"
                             amend-action="addMissingBlueprintItems()"
-                            revert-disabled="saving || submitting || !isCustomized"
-                            amend-disabled="saving || submitting || itemsEditMode"
+                            revert-disabled="saving || submitting || pickListUpdating() || !isCustomized"
+                            amend-disabled="saving || submitting || pickListUpdating() || itemsEditMode"
                         />
                     @endif
                 </summary>
@@ -212,6 +212,7 @@
  x-bind:checked="allItemsChecked()"
  x-bind:aria-checked="allItemsCheckState() === 'mixed' ? 'mixed' : $SM.string(allItemsChecked())"
  x-effect="$el.indeterminate = allItemsCheckState() === 'mixed'"
+ x-bind:disabled="pickListUpdating()"
  x-on:change="setAllItemsChecked($event.target.checked)"
  />
                     </div>
@@ -227,11 +228,12 @@
                                     max="{{ $pickListParticipantsMax }}"
                                     step="1"
                                     name="pick_list_participants"
-                                    class="mb-0 w-12"
+                                    class="mb-0 w-20"
                                     fieldClasses="mt-0 text-center"
                                     x-model="participantsInput"
-                                    x-on:input="scheduleAutosave()"
-                                    x-on:change="scheduleAutosave()"
+                                    x-bind:disabled="itemsEditMode || submitting"
+                                    x-on:input="participantInputChanged($event.target.value)"
+                                    x-on:change="participantInputChanged($event.target.value)"
                             />
                         </div>
                         <div class="border-gray-300 border-r h-8"></div>
@@ -242,13 +244,14 @@
                     @endif
 
                     <div class="flex flex-col sm:flex-row gap-2">
-                        <x-ui.button type="button" color="outline" x-show="!itemsEditMode" x-bind:disabled="saving" x-on:click="startItemEditing()">Edit Items</x-ui.button>
+                        <x-ui.button type="button" color="outline" x-show="!itemsEditMode" x-bind:disabled="saving || pickListUpdating()" x-on:click="startItemEditing()">Edit Items</x-ui.button>
                     </div>
                 </div>
                 <p x-show="blueprintMergeMessage" x-cloak class="mt-2 text-right text-sm text-sky-800" role="status" x-text="blueprintMergeMessage"></p>
             </div>
 
-            <div class="mt-4" x-show="!itemsEditMode">
+            <div class="relative mt-4" x-show="!itemsEditMode" x-bind:aria-busy="$SM.string(pickListUpdating() && !saveError)">
+                <div x-bind:inert="pickListUpdating()" x-bind:class="pickListUpdating() ? 'opacity-40' : ''">
                 <template x-if="kitSummaries.length > 0 || shelfPickRows.length > 0">
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <template x-for="(column, columnIndex) in pickListEntryColumns()" :key="('pick-list-column-' + (columnIndex) + '')">
@@ -313,6 +316,19 @@
                         No items yet. Click <span class="font-semibold">Edit Items</span> to add materials directly to this workshop.
                     </div>
                 </template>
+                </div>
+                <div x-show="pickListUpdating()" x-cloak class="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/35">
+                    <div class="rounded-lg border border-gray-200 bg-white px-4 py-3 text-center text-sm font-medium text-gray-700 shadow-sm" role="status" aria-live="polite">
+                        <span x-show="!saveError" class="inline-flex items-center gap-2">
+                            <i class="fa-solid fa-circle-notch animate-spin" aria-hidden="true"></i>
+                            Updating pick list...
+                        </span>
+                        <div x-show="saveError">
+                            <p>Pick list update failed.</p>
+                            <button type="button" class="mt-1 text-primary-color underline" x-on:click="autosave()">Retry</button>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="mt-4" x-show="itemsEditMode" x-cloak>
@@ -397,7 +413,7 @@
                 </div>
             </div>
 
-                <div class="mt-4 rounded-xl border px-4 py-3 text-sm" x-bind:class="materialBudget.over_budget ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-gray-200 bg-gray-50 text-gray-700'" x-show="shelfPickRows.length || kitSummaries.length">
+                <div class="mt-4 rounded-xl border px-4 py-3 text-sm" x-bind:class="(materialBudget.over_budget ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-gray-200 bg-gray-50 text-gray-700') + (pickListUpdating() ? ' opacity-40' : '')" x-show="shelfPickRows.length || kitSummaries.length">
                     <strong>Linked material estimate:</strong> <span x-text="'$' + $SM.number(materialBudget.known_cost || 0).toFixed(2)"></span> ex GST
                     · <span x-text="'$' + $SM.number(materialBudget.per_participant || 0).toFixed(2)"></span> per participant
                     · <span x-text="'$' + $SM.number(materialBudget.budget || 0).toFixed(2) + ' ' + (materialBudget.budget_label || 'planning allowance')"></span>
@@ -479,7 +495,7 @@
                 </div>
                 <div class="text-xs text-gray-500" x-show="saving">Autosaving...</div>
                 <div class="text-xs text-red-600" x-show="saveError" x-text="saveError"></div>
-                <x-ui.button type="submit" x-bind:disabled="submitting || itemsEditMode">
+                <x-ui.button type="submit" x-bind:disabled="submitting || saving || itemsEditMode">
                     <span x-show="!submitting">Save</span>
                     <span x-show="submitting" class="inline-flex items-center gap-2">
                         <i class="fa-solid fa-circle-notch animate-spin" aria-hidden="true"></i>

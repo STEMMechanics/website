@@ -253,9 +253,7 @@ class WorkshopPickListService
 
         $configured = (int) ($workshop->pick_list_participants ?? 0);
         if ($configured > 0) {
-            $capacity = (int) ($workshop->max_attendance ?? 0);
-
-            return $capacity > 0 ? min($configured, $capacity) : $configured;
+            return $configured;
         }
 
         $maxAttendance = (int) ($workshop->max_attendance ?? 0);
