@@ -42,7 +42,7 @@ class WorkshopPickListController extends Controller
 
         return view('admin.workshop.pick-list', [
             'workshop' => $workshop, 'participants' => $data['participants'],
-            'maxParticipants' => max(1, (int) ($workshop->registration === 'tickets' ? ($workshop->max_tickets ?? 5000) : ($workshop->max_attendance ?? 5000))),
+            'maxParticipants' => $this->maximumPlanningParticipants($workshop),
             'activeTicketCount' => $this->pickListService->activeTicketCount($workshop),
             'checkedItemIds' => $this->pickListService->normalizeCheckedItemIds($workshop->pick_list_checked_item_ids ?? [], $shelf),
             'completedTaskIds' => collect($workshop->run_sheet_completed_task_ids ?? [])->map(fn ($id): int => (int) $id)->filter(fn (int $id): bool => in_array($id, $allowedTasks, true))->values()->all(),
@@ -84,9 +84,7 @@ class WorkshopPickListController extends Controller
 
     public function save(Request $request, Workshop $workshop): RedirectResponse|JsonResponse
     {
-        $maxParticipants = $workshop->registration === 'tickets'
-            ? max(1, (int) ($workshop->max_tickets ?? 5000))
-            : max(1, (int) ($workshop->max_attendance ?? 5000));
+        $maxParticipants = $this->maximumPlanningParticipants($workshop);
         $validated = $request->validate([
             'pick_list_template_id' => ['sometimes', 'nullable', 'exists:pick_list_templates,id'],
             'pick_list_participants' => ['nullable', 'integer', 'min:1', 'max:'.$maxParticipants],
@@ -281,6 +279,14 @@ class WorkshopPickListController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="workshop-'.$workshop->id.'-plan.pdf"',
         ]);
+    }
+
+    private function maximumPlanningParticipants(Workshop $workshop): int
+    {
+        // Non-ticketed pick lists are a preparation estimate, not a registration limit.
+        return $workshop->registration === 'tickets'
+            ? max(1, (int) ($workshop->max_tickets ?? 5000))
+            : 5000;
     }
 
     private function normalizePickListCanvasData(mixed $value): ?string

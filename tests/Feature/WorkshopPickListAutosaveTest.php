@@ -453,6 +453,55 @@ class WorkshopPickListAutosaveTest extends TestCase
         $this->assertSame('(2 per participant)', (string) ($calculatedItems->first()['type_note'] ?? ''));
     }
 
+    public function test_planning_count_can_exceed_non_ticketed_workshop_capacity_without_changing_capacity(): void
+    {
+        $admin = $this->createAdminUser();
+        $workshop = $this->createWorkshop(registration: 'none');
+        $template = PickListTemplate::query()->create(['name' => 'Paper Marble Coaster']);
+        $template->items()->create([
+            'item_name' => 'Paper sheet',
+            'quantity_type' => PickListTemplateItem::TYPE_PER_PARTICIPANT,
+            'quantity_value' => 2,
+            'sort_order' => 1,
+        ]);
+        $template->items()->create([
+            'item_name' => 'Scissors',
+            'quantity_type' => PickListTemplateItem::TYPE_FIXED,
+            'quantity_value' => 3,
+            'sort_order' => 2,
+        ]);
+        $workshop->update(['max_attendance' => 10, 'pick_list_template_id' => $template->id]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.workshop.run-sheet', $workshop))
+            ->assertOk()
+            ->assertViewHas('participants', 10)
+            ->assertViewHas('maxParticipants', 5000)
+            ->assertSee('Updating pick list...')
+            ->assertSee('x-bind:inert="pickListUpdating()"', false);
+
+        foreach ([12, 8, 15] as $count) {
+            $this->postJson(route('admin.workshop.run-sheet.save', $workshop), [
+                'pick_list_participants' => $count,
+            ])->assertOk()
+                ->assertJsonPath('pick_list_participants', $count)
+                ->assertJsonPath('shelf_pick_rows.0.quantity', $count * 2)
+                ->assertJsonPath('shelf_pick_rows.1.quantity', 3);
+
+            $fresh = $workshop->fresh();
+            $this->assertSame(10, (int) $fresh->max_attendance);
+            $this->assertSame($count, (int) $fresh->pick_list_participants);
+
+            $response = $this->get(route('admin.workshop.run-sheet', $workshop));
+            $response->assertOk()->assertViewHas('participants', $count);
+            $this->assertSame($count * 2, (int) $response->viewData('calculatedItems')->first()['quantity']);
+        }
+
+        $this->postJson(route('admin.workshop.run-sheet.save', $workshop), [
+            'pick_list_participants' => 5001,
+        ])->assertUnprocessable()->assertJsonValidationErrors('pick_list_participants');
+    }
+
     public function test_pick_list_autosave_persists_editable_canvas_json_and_thumbnail_and_clears_them(): void
     {
         Storage::fake('public');

@@ -1106,6 +1106,9 @@ const registerWorkshopPickListPage = () => {
         blueprintTaskAction: '',
         participantsInput: String(config.participantsInput ?? ''),
         maxParticipants: Math.max(1, Number.parseInt(String(config.maxParticipants ?? 5000), 10) || 5000),
+        lastParticipantInput: String(config.participantsInput ?? ''),
+        participantRevision: 0,
+        renderedParticipantRevision: 0,
         pickListViewportWidth: 0,
         notes: String(config.notes ?? ''),
         pickListCanvasDataJson: normalizedString(config.pickListCanvasDataJson),
@@ -1651,6 +1654,20 @@ const registerWorkshopPickListPage = () => {
                     sort_order: item.sort_order,
                 }));
         },
+        participantInputChanged(value) {
+            this.participantsInput = String(value ?? '');
+            if (this.participantsInput === this.lastParticipantInput) {
+                return;
+            }
+
+            this.lastParticipantInput = this.participantsInput;
+            this.participantRevision += 1;
+            this.saveError = '';
+            this.scheduleAutosave(350);
+        },
+        pickListUpdating() {
+            return this.participantRevision !== this.renderedParticipantRevision;
+        },
         normalizeParticipants() {
             return window.SM.toBoundedInt(this.participantsInput, {
                 min: 1,
@@ -1772,14 +1789,14 @@ const registerWorkshopPickListPage = () => {
         redoCanvas() {
             this.canvasController?.redo();
         },
-        scheduleAutosave() {
+        scheduleAutosave(delay = 900) {
             if (this.submitting || this.itemsEditMode) {
                 return;
             }
 
             this.autosaveTimer = window.SM.scheduleDebounce(this.autosaveTimer, () => {
                 this.autosave();
-            }, 900);
+            }, delay);
         },
         async syncCanvasStateForSave() {
             if (!this.canvasController) {
@@ -1820,25 +1837,32 @@ const registerWorkshopPickListPage = () => {
 
             this.saving = true;
             this.saveError = '';
+            let requestParticipantRevision = this.participantRevision;
 
             try {
                 await this.syncCanvasStateForSave();
 
+                requestParticipantRevision = this.participantRevision;
                 const data = await window.SM.autosaveJson(this.saveUrl, this.csrfToken, this.buildSavePayload({
                     includeItemDraftItems: options.includeItemDraftItems === true,
                 }));
                 this.lastSavedAtIso = data.saved_at_iso ?? null;
                 this.lastSavedAbsolute = data.saved_at_display ?? null;
-                if (Array.isArray(data.checked_item_ids)) {
-                    this.checkedIds = data.checked_item_ids.map((id) => String(id));
+                // Leave the old list in place until the latest participant count is saved.
+                // A response for a superseded count must not briefly replace it.
+                if (requestParticipantRevision === this.participantRevision) {
+                    if (Array.isArray(data.checked_item_ids)) {
+                        this.checkedIds = data.checked_item_ids.map((id) => String(id));
+                    }
+                    if (Array.isArray(data.shelf_pick_rows)) {
+                        this.shelfPickRows = data.shelf_pick_rows;
+                    }
+                    if (Array.isArray(data.kit_summaries)) {
+                        this.kitSummaries = data.kit_summaries;
+                    }
+                    if (data.material_budget) this.materialBudget = data.material_budget;
+                    this.renderedParticipantRevision = requestParticipantRevision;
                 }
-                if (Array.isArray(data.shelf_pick_rows)) {
-                    this.shelfPickRows = data.shelf_pick_rows;
-                }
-                if (Array.isArray(data.kit_summaries)) {
-                    this.kitSummaries = data.kit_summaries;
-                }
-                if (data.material_budget) this.materialBudget = data.material_budget;
                 if (Array.isArray(data.completed_task_ids)) {
                     this.completedTaskIds = data.completed_task_ids.map((id) => String(id));
                 }
@@ -1875,6 +1899,11 @@ const registerWorkshopPickListPage = () => {
                 }
             } finally {
                 this.saving = false;
+                if (requestParticipantRevision !== this.participantRevision) {
+                    // The debounce may have expired during this save. Queue the newest count.
+                    this.saveError = '';
+                    this.scheduleAutosave(350);
+                }
             }
         },
         exportCanvasPng() {
@@ -1926,7 +1955,7 @@ const registerWorkshopPickListPage = () => {
             }
         },
         async submitForm(event) {
-            if (!(event?.target instanceof HTMLFormElement)) {
+            if (!(event?.target instanceof HTMLFormElement) || this.saving || this.submitting) {
                 return;
             }
 
