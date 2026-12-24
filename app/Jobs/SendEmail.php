@@ -75,7 +75,7 @@ class SendEmail implements ShouldQueue
 
         if (method_exists($this->mailable, 'withUnsubscribeLink')) {
             $unsubscribeLink = route('unsubscribe', ['email' => $sentEmail->id]);
-            $this->mailable->withUnsubscribeLink($unsubscribeLink);
+            $this->mailable = $this->mailable->withUnsubscribeLink($unsubscribeLink);
 
             if (method_exists($this->mailable, 'unsubscribeHeaders')) {
                 $unsubscribeHeaders = $this->mailable->unsubscribeHeaders();
