@@ -316,8 +316,9 @@ class AdminWorkshopManualTicketTest extends TestCase
 
     public function test_admin_can_look_up_attendee_details_by_email_prefix(): void
     {
-        $workshop = $this->createTicketWorkshop();
-        $admin = $this->createAdminUser();
+        // Explicitly keep fixture accounts outside the searched email prefix.
+        $workshop = $this->createTicketWorkshop(ownerEmail: 'workshop-owner@example.test');
+        $admin = $this->createAdminUser(email: 'admin@example.test');
         $customer = User::factory()->create([
             'email' => 'casey@example.test',
             'firstname' => 'Casey',
@@ -350,9 +351,9 @@ class AdminWorkshopManualTicketTest extends TestCase
             ->assertForbidden();
     }
 
-    private function createAdminUser(): User
+    private function createAdminUser(?string $email = null): User
     {
-        $admin = User::factory()->create();
+        $admin = User::factory()->create($email === null ? [] : ['email' => $email]);
         UserGroup::query()->create([
             'user_id' => $admin->id,
             'slug' => 'admin',
@@ -364,9 +365,9 @@ class AdminWorkshopManualTicketTest extends TestCase
     /**
      * @param  array<string, mixed>  $overrides
      */
-    private function createTicketWorkshop(array $overrides = []): Workshop
+    private function createTicketWorkshop(array $overrides = [], ?string $ownerEmail = null): Workshop
     {
-        $owner = User::factory()->create();
+        $owner = User::factory()->create($ownerEmail === null ? [] : ['email' => $ownerEmail]);
         $location = Location::factory()->create();
         $heroName = 'hero-'.Str::lower(Str::random(8)).'.png';
 
