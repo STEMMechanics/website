@@ -13,7 +13,7 @@
         "@tailwindcss/vite": "^4.3.5",
         "@vitejs/plugin-react": "^6.4.0",
         "autoprefixer": "^10.7.1",
-        "axios": "^1.22.0",
+        "axios": "^1.23.0",
         "laravel-vite-plugin": "^3.2.2",
         "postcss": "^8.5.33",
         "vite": "^8.4.5"
