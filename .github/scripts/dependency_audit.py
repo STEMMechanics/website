@@ -207,7 +207,7 @@ def sync_issue(api, report, assignee, test=False):
                      if not issue.get("pull_request")
                      and issue.get("user", {}).get("login") == "github-actions[bot]"
                      and (issue.get("body") or "").startswith(marker)), None)
-    attention = bool(urgent_findings(report) or blocking(report) or test)
+    attention = bool(report["findings"] or report["abandoned"] or report["errors"] or test)
     if not existing and not attention:
         return None
     key = hashlib.sha256(json.dumps({

@@ -4,13 +4,6 @@ on:
   pull_request:
   push:
     branches: ["main"]
-    paths:
-      - "composer.json"
-      - "composer.lock"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/dependency-audit.yml"
-      - ".github/scripts/*dependency_audit*"
   schedule:
     # 08:17 Australia/Brisbane; GitHub schedules run in UTC.
     - cron: "17 22 * * *"
@@ -83,8 +76,9 @@ jobs:
           test "$SCAN" = success
 
   auto-merge-audit:
-    # Extra gate for unattended updates; ordinary PR audit policy is unchanged.
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    # Require a completely clean report for releases and unattended updates.
+    # Ordinary human-authored PR audit policy is unchanged.
+    if: (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]') || (github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch)
     needs: audit
     runs-on: ubuntu-latest
     permissions:
