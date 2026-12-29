@@ -70,14 +70,9 @@
     </section>
     <section class="border-t border-t-gray-600 pt-8 flex justify-between text-xs items-center flex-col sm:flex-row">
         <div class="mb-3 sm:mb-0">@includeSVG('logo.svg', 'width:12rem;margin-top:-0.2rem;color:#DDD')</div>
-        @php $commit = config('app.commit'); @endphp
         <div>
             Made with ❤️&nbsp;© {{ date('Y') }} STEMMechanics
-            @php($appVersion = (string) config('app.version'))
-            • <a href="https://github.com/stemmechanics/website" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{{ preg_match('/^\d/', $appVersion) ? 'v' . $appVersion : $appVersion }}</a>
-            @if(!empty($commit))
-                ({{ substr($commit, 0, 10) }})
-            @endif
+            • <x-build-version />
         </div>
     </section>
 </footer>
