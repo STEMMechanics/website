@@ -31,12 +31,42 @@ PUSHOVER_TITLE="${PUSHOVER_TITLE:-Server Update}"
 
 FORCE=0
 CURRENT=0
-for arg in "$@"; do
-  case "$arg" in
-    -force|--force) FORCE=1 ;;
-    --current) CURRENT=1 ;;
+AUTO_RELEASE=0
+AUTO_MUTATED=0
+AUTO_MAINTENANCE=0
+AUTO_TAG=""
+AUTO_COMMIT=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -force|--force) FORCE=1; shift ;;
+    --current) CURRENT=1; shift ;;
+    --auto-release)
+      if [[ $# -lt 3 ]]; then
+        echo "Deploy aborted: --auto-release requires a stable version and exact commit."
+        exit 1
+      fi
+      AUTO_RELEASE=1
+      AUTO_TAG="$2"
+      AUTO_COMMIT="$3"
+      shift 3 ;;
+    *) echo "Deploy aborted: unknown argument."; exit 1 ;;
   esac
 done
+
+stable_version() {
+  [[ "$1" =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
+}
+
+commit_hash() {
+  [[ "$1" =~ ^[0-9a-f]{40}$ ]]
+}
+
+if [[ "$AUTO_RELEASE" -eq 1 ]]; then
+  if [[ "$CURRENT" -eq 1 || "$FORCE" -eq 1 ]] || ! stable_version "$AUTO_TAG" || ! commit_hash "$AUTO_COMMIT"; then
+    echo "Deploy aborted: unattended release requires a stable version and exact commit, without force/current."
+    exit 1
+  fi
+fi
 
 notify_pushover() {
   local message="$1"
@@ -89,7 +119,11 @@ on_error() {
 
   # Best-effort: if we started a deploy, try to bring the app back up
   if [[ "${DID_DEPLOY:-0}" -eq 1 ]]; then
-    ( run_app "cd $WORKDIR && php artisan up" ) >/dev/null 2>&1 || true
+    if [[ "$AUTO_RELEASE" -eq 0 || ( "$AUTO_MUTATED" -eq 0 && "$AUTO_MAINTENANCE" -eq 1 ) ]]; then
+      ( run_app "cd $WORKDIR && php artisan up" ) >/dev/null 2>&1 || true
+    elif [[ "$AUTO_MUTATED" -eq 1 ]]; then
+      echo "Automatic update failed after modifying the checked-out release; maintenance remains enabled for operator recovery."
+    fi
     notify_pushover "Deploy FAILED (exit $exit_code). Target: ${DEPLOY_LABEL:-unknown}"
   fi
 
@@ -266,15 +300,71 @@ else
   echo "Starting release-based deploy. Repo: $REPO_URL"
 fi
 
+if [[ "$AUTO_RELEASE" -eq 1 && ! -d "$WORKDIR/.git" ]]; then
+  abort_deploy "Automatic release update requires an existing website checkout."
+fi
 ensure_repo_present
 acquire_deploy_lock
 parse_last_release
+
+if [[ "$AUTO_RELEASE" -eq 1 ]]; then
+  # Re-check the site option and recent visitors after acquiring the same lock
+  # used by manual deployments. The scheduled command's earlier check is not enough.
+  if ! (cd "$WORKDIR" && php artisan website:updates-enabled); then
+    echo "Automatic update deferred by the website."
+    exit 0
+  fi
+  # Never operate on a partially deployed or unrecorded baseline. An operator
+  # must resolve failures before the next automatic attempt.
+  if ! commit_hash "$LAST_COMMIT" || [[ "$(git -C "$WORKDIR" rev-parse HEAD)" != "$LAST_COMMIT" ]]; then
+    abort_deploy "Automatic update requires the recorded deployed commit to match HEAD."
+  fi
+  if ! git -C "$WORKDIR" diff --quiet || ! git -C "$WORKDIR" diff --cached --quiet; then
+    abort_deploy "Automatic update will not overwrite local tracked changes."
+  fi
+  if [[ "$LAST_TYPE" == tag ]] && stable_version "$LAST_REF"; then
+    AUTO_FROM="$LAST_REF"
+    IFS=. read -r old_major old_minor old_patch <<< "$LAST_REF"
+    IFS=. read -r new_major new_minor new_patch <<< "$AUTO_TAG"
+    if (( new_major < old_major || (new_major == old_major && new_minor < old_minor) || (new_major == old_major && new_minor == old_minor && new_patch <= old_patch) )); then
+      echo "No newer published release version."
+      exit 0
+    fi
+  elif [[ "$LAST_TYPE" == commit && "$LAST_REF" == main ]]; then
+    AUTO_FROM="main@${LAST_COMMIT:0:10}"
+  else
+    abort_deploy "Automatic update requires a recognised deployed version or main commit."
+  fi
+  if [[ "$AUTO_COMMIT" == "$LAST_COMMIT" ]]; then
+    echo "Already at the published release commit."
+    exit 0
+  fi
+  # The tag and commit came from GitHub's published release API. Fetch only
+  # from the canonical repository and refuse any moved tag, divergent history
+  # or release not in protected main. Do not use an environment-provided remote.
+  git -C "$WORKDIR" fetch --no-tags https://github.com/STEMMechanics/website.git \
+    '+refs/heads/main:refs/remotes/stem-release/main' \
+    "refs/tags/$AUTO_TAG:refs/tags/$AUTO_TAG"
+  if [[ "$(git -C "$WORKDIR" rev-parse --verify "refs/tags/$AUTO_TAG^{commit}")" != "$AUTO_COMMIT" ]]; then
+    abort_deploy "Published release tag no longer matches its verified commit."
+  fi
+  if ! git -C "$WORKDIR" merge-base --is-ancestor "$AUTO_COMMIT" refs/remotes/stem-release/main; then
+    abort_deploy "Published release is not part of main history."
+  fi
+  if ! git -C "$WORKDIR" merge-base --is-ancestor "$LAST_COMMIT" "$AUTO_COMMIT"; then
+    echo "Published release is not newer than the deployed commit."
+    exit 0
+  fi
+fi
 
 # Decide target and whether to deploy
 TARGET_REF=""
 DEPLOY_LABEL=""
 
-if [[ "$CURRENT" -eq 1 ]]; then
+if [[ "$AUTO_RELEASE" -eq 1 ]]; then
+  TARGET_REF="$AUTO_TAG"
+  DEPLOY_LABEL="$AUTO_TAG"
+elif [[ "$CURRENT" -eq 1 ]]; then
   TARGET_REF="$(get_latest_main_commit)"
   DEPLOY_LABEL="main@${TARGET_REF:0:10}"
 
@@ -337,12 +427,22 @@ ensure_tool_caches
 echo "Deployment status: Enabling maintenance mode"
 
 # Put app into maintenance mode before mutating the checked-out code or built assets.
-run_app "cd $WORKDIR && php artisan down || true"
+if [[ "$AUTO_RELEASE" -eq 1 ]]; then
+  run_app "cd $WORKDIR && php artisan down"
+  AUTO_MAINTENANCE=1
+  echo "Deployment status: Creating verified pre-release database backup"
+  run_app "cd $WORKDIR && php artisan database:backup"
+else
+  run_app "cd $WORKDIR && php artisan down || true"
+fi
 
 echo "Deployment status: Downloading the selected release"
 
 # Checkout the selected target
-if [[ "$CURRENT" -eq 1 ]]; then
+if [[ "$AUTO_RELEASE" -eq 1 ]]; then
+  AUTO_MUTATED=1
+  git -C "$WORKDIR" checkout --detach "$AUTO_COMMIT"
+elif [[ "$CURRENT" -eq 1 ]]; then
   run_app "cd $WORKDIR && git fetch --prune origin main"
   run_app "cd $WORKDIR && git checkout -f origin/main"
 else
@@ -421,3 +521,12 @@ fi
 
 echo "Deployment finished at $DEPLOY_LABEL ($COMMIT_HASH)."
 notify_pushover "Deploy applied: $DEPLOY_LABEL ($SHORT_HASH)"
+
+if [[ "$AUTO_RELEASE" -eq 1 ]]; then
+  # Execute the newly deployed Artisan code after cached config is rebuilt,
+  # the site is online and the successful deployment is recorded.
+  if ! (cd "$WORKDIR" && php artisan website:release-notify "$AUTO_FROM" "$AUTO_TAG" "$AUTO_COMMIT"); then
+    echo "Website deployed successfully but administrator release notification failed; retry website:release-notify $AUTO_FROM $AUTO_TAG $AUTO_COMMIT."
+    notify_pushover "Release $AUTO_TAG deployed; administrator email notification failed."
+  fi
+fi
