@@ -66,6 +66,11 @@ class SiteOption extends Model
                 'description' => 'End-of-days mode: show the farewell and Minecraft archive, restrict sign-ins to administrators, and pause newsletters. Existing payment and fulfilment links and webhooks continue to work.',
                 'input_type' => 'boolean',
             ],
+            'deployment.auto-update' => [
+                'value' => '0',
+                'description' => 'Automatically install new published website releases during the overnight maintenance window when no visitors are online. A verified database backup is required. Administrators receive the version change and release notes after a successful update.',
+                'input_type' => 'boolean',
+            ],
             'app.notice' => [
                 'value' => '',
                 'description' => 'Optional notice bar shown across the site.',

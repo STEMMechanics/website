@@ -44,3 +44,38 @@ execution timeout and queue visibility/retry-after setting aligned: the
 exceed 3,600 seconds. The database, Redis and Beanstalk defaults are 3,900
 seconds; if an environment variable overrides them, keep it above the job
 timeout. For SQS, set the queue's visibility timeout above the job timeout.
+
+## Optional automatic website release updates
+
+The site option `deployment.auto-update` is **off by default**. Administrators can
+opt in through Site Options on each installation independently. The existing
+Laravel scheduler checks for published releases at 03:30 in the configured app
+timezone (not for arbitrary Git tags or raw main commits). If recent visitors
+are online, the visitor count is unavailable, or the site is already in
+maintenance mode, the check is deferred to the next night.
+
+The updater accepts only a stable numeric version published by the verified
+release workflow in `STEMMechanics/website` (the GitHub Actions bot).
+The published release must explicitly target an exact commit; the tag must
+still resolve to that same commit. Manually published releases or releases
+pointing at a branch are not eligible for unattended updates. The updater
+passes the version and exact commit as separate arguments to the existing
+deployment script. The script uses
+the same deployment lock as manual updates and checks the current opt-in again,
+the deployed baseline, canonical tag and forward main ancestry before checkout.
+A compressed, verified database backup must succeed before updating any code.
+The configured deployment script needs to be executable by the scheduler user,
+with the same write permissions and runtime tools as the existing manual
+deployment.
+
+The new application queues a release email for each administrator after a
+successful deployment, including the previous version (or recorded main commit),
+new version and release notes link. A skipped or failed deployment sends no
+success email. Check the existing deployment log and optional Pushover alerts
+for failures. An update that fails after modifying code leaves the site in
+maintenance for operator recovery rather than exposing a partial deployment.
+If the email queueing step fails after deployment, retry the exact
+`website:release-notify` command printed in the deployment log; per-recipient
+deduplication avoids re-queueing successful notifications. The existing
+`website:release-update` Artisan command can also run the opt-in check manually;
+it honours the same safety gates.
