@@ -17,6 +17,15 @@ class WorkshopReportsTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // The report defaults to the current quarter. Keep its fixed November
+        // fixtures in that quarter, regardless of the date the tests run.
+        $this->travelTo(now()->setDate(2026, 11, 15)->setTime(12, 0));
+    }
+
     public function test_requested_contact_can_view_workshop_report_table_and_download_a_photo(): void
     {
         Storage::fake('media');
@@ -110,10 +119,14 @@ class WorkshopReportsTest extends TestCase
             'ends_at' => $startsAt->copy()->addHours(2),
         ]);
 
-        $this->actingAs($contact)
+        $response = $this->actingAs($contact)
             ->get(route('account.workshop-report.index'))
-            ->assertOk()
-            ->assertSee('N/A');
+            ->assertOk();
+
+        $this->assertMatchesRegularExpression(
+            '/data-label="Attendance"[^>]*>\s*N\/A\s*<\/td>/s',
+            $response->getContent(),
+        );
     }
 
     public function test_attendance_combines_attended_tickets_and_drop_ins(): void
