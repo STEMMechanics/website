@@ -169,7 +169,10 @@ def main():
             continue
         # If dispatch fails, fail this run and leave the existing daily audit
         # to reconcile the issue; do not pretend that the merge failed.
-        command("gh", "workflow", "run", "dependency-audit.yml", "--ref", default)
+        # A merge made with GITHUB_TOKEN does not trigger normal push runs.
+        # Dispatch every gate explicitly so the release can verify this exact main SHA.
+        for workflow in ("dependency-audit.yml", "laravel.yml", "sast.yml"):
+            command("gh", "workflow", "run", workflow, "--ref", default)
         return  # Re-evaluate the next PR against the new main on the next run.
     print("No other eligible dependency PRs ready to merge")
 

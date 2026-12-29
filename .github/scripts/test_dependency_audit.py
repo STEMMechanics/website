@@ -139,6 +139,7 @@ class DependencyAuditTests(unittest.TestCase):
 
     def test_moderate_composer_and_abandoned_packages_get_review_issues(self):
         for data in (report([finding("moderate", ecosystem="Composer")]),
+                     report([finding("moderate", scope="development")]),
                      {**report(), "abandoned": {"old": None}}):
             api = FakeGitHub()
             audit.sync_issue(api, data, "owner")
