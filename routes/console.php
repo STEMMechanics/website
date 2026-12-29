@@ -222,6 +222,12 @@ Artisan::command('media:requeue-stuck {--minutes=15} {--limit=200} {--dry-run}',
     ->everyTenMinutes()
     ->withoutOverlapping();
 
+Schedule::command('website:release-update')
+    ->dailyAt('03:30')
+    ->timezone((string) config('app.timezone', 'UTC'))
+    ->withoutOverlapping(180)
+    ->runInBackground();
+
 Schedule::command('database:backup')
     ->hourly()
     ->withoutOverlapping();

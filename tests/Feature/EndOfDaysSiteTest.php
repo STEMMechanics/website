@@ -76,6 +76,49 @@ class EndOfDaysSiteTest extends TestCase
         $this->post('/sponsor/checkout')->assertNotFound();
     }
 
+    public function test_farewell_and_normal_footer_link_the_deployed_release(): void
+    {
+        $commit = str_repeat('a', 40);
+        config(['app.version' => '1.4.6', 'app.commit' => $commit]);
+
+        $this->get('/')->assertOk()
+            ->assertSee('href="https://github.com/STEMMechanics/website/releases/tag/1.4.6"', false)
+            ->assertSeeText('v1.4.6 (aaaaaaaaaa)');
+
+        $this->enableMode();
+
+        $this->get('/')->assertOk()
+            ->assertSee('class="build-version"', false)
+            ->assertSee('href="https://github.com/STEMMechanics/website/releases/tag/1.4.6"', false)
+            ->assertSeeText('v1.4.6 (aaaaaaaaaa)')
+            ->assertSee('href="/portfolio"', false)
+            ->assertSeeInOrder(['class="corner-controls"', 'class="gallery-link"', 'class="build-version"'], false);
+    }
+
+    public function test_farewell_links_main_build_to_its_exact_commit(): void
+    {
+        $commit = str_repeat('b', 40);
+        config(['app.version' => 'main', 'app.commit' => $commit]);
+        $this->enableMode();
+
+        $this->get('/')->assertOk()
+            ->assertSee('href="https://github.com/STEMMechanics/website/commit/'.$commit.'"', false)
+            ->assertSeeText('main (bbbbbbbbbb)');
+    }
+
+    public function test_farewell_does_not_link_invalid_build_metadata(): void
+    {
+        config(['app.version' => '../../main', 'app.commit' => 'invalid/commit']);
+        $this->enableMode();
+
+        $this->get('/')->assertOk()
+            ->assertSee('class="build-version"', false)
+            ->assertDontSee('https://github.com/STEMMechanics/website/commit/', false)
+            ->assertDontSee('https://github.com/STEMMechanics/website/releases/tag/', false)
+            ->assertDontSee('../../main', false)
+            ->assertDontSee('invalid/commit', false);
+    }
+
     public function test_workshop_portfolio_is_available_only_in_closed_mode(): void
     {
         $this->get('/')->assertOk()->assertDontSee('See what we made');
