@@ -30,18 +30,23 @@ class WebsiteReleaseUpdateTest extends TestCase
         config(['app.commit' => str_repeat('b', 40)]);
     }
 
+    private const NOTES = "## Changes\n\n- Updated dependency to **11.26.40**.";
+
     private function fakeRelease(array $changes = [], ?array $ref = null): void
     {
+        $release = Http::response(array_replace([
+            'draft' => false,
+            'prerelease' => false,
+            'published_at' => '2026-12-29T00:00:00Z',
+            'tag_name' => self::VERSION,
+            'target_commitish' => self::COMMIT,
+            'author' => ['login' => 'github-actions[bot]'],
+            'html_url' => WebsiteReleaseService::RELEASE_URL.self::VERSION,
+            'body' => self::NOTES,
+        ], $changes));
         Http::fake([
-            WebsiteReleaseService::API.'/releases/latest' => Http::response(array_replace([
-                'draft' => false,
-                'prerelease' => false,
-                'published_at' => '2026-12-29T00:00:00Z',
-                'tag_name' => self::VERSION,
-                'target_commitish' => self::COMMIT,
-                'author' => ['login' => 'github-actions[bot]'],
-                'html_url' => WebsiteReleaseService::RELEASE_URL.self::VERSION,
-            ], $changes)),
+            WebsiteReleaseService::API.'/releases/latest' => $release,
+            WebsiteReleaseService::API.'/releases/tags/'.self::VERSION => $release,
             WebsiteReleaseService::API.'/git/ref/tags/'.self::VERSION => Http::response($ref ?? [
                 'ref' => 'refs/tags/'.self::VERSION,
                 'object' => ['type' => 'commit', 'sha' => self::COMMIT],
@@ -189,6 +194,8 @@ class WebsiteReleaseUpdateTest extends TestCase
         User::factory()->create();
         config(['app.version' => self::VERSION, 'app.commit' => self::COMMIT]);
         Queue::fake();
+        $this->fakeRelease();
+        $this->assertSame('', SiteOption::defaultValue(WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION));
 
         for ($i = 0; $i < 2; $i++) {
             $this->artisan('website:release-notify', ['from' => '1.4.4', 'to' => self::VERSION, 'commit' => self::COMMIT])
@@ -199,11 +206,98 @@ class WebsiteReleaseUpdateTest extends TestCase
         foreach ([$first, $second] as $admin) {
             Queue::assertPushed(SendEmail::class, function (SendEmail $job) use ($admin): bool {
                 return $job->to === strtolower($admin->email) && $job->mailable instanceof WebsiteReleaseUpdated
-                    && $job->mailable->fromVersion === '1.4.4' && $job->mailable->toVersion === self::VERSION;
+                    && $job->mailable->fromVersion === '1.4.4' && $job->mailable->toVersion === self::VERSION
+                    && $job->mailable->releaseNotes === self::NOTES;
             });
         }
-        $mail = new WebsiteReleaseUpdated('1.4.4', self::VERSION);
+        $mail = new WebsiteReleaseUpdated('1.4.4', self::VERSION, self::NOTES);
         $mail->assertSeeInHtml('1.4.4')->assertSeeInHtml(self::VERSION)
+            ->assertSeeInHtml(WebsiteReleaseService::RELEASE_URL.self::VERSION)
+            ->assertSeeInHtml('Updated dependency to')
+            ->assertSeeInHtml('>11.26.40</strong>', false)
+            ->assertSeeInText('Updated dependency to');
+    }
+
+    public function test_configured_recipient_list_replaces_admins_and_deduplicates_addresses(): void
+    {
+        $admin = User::factory()->create();
+        $admin->groups()->create(['slug' => 'admin']);
+        // Configured address does not need to belong to a site account.
+        SiteOption::query()->create([
+            'name' => WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION,
+            'value' => "ADMIN@STEMMechanics.com.au, admin@stemmechanics.com.au\nrelease@example.test",
+        ]);
+        config(['app.version' => self::VERSION, 'app.commit' => self::COMMIT]);
+        $this->fakeRelease();
+        Queue::fake();
+
+        $this->artisan('website:release-notify', ['from' => '1.4.4', 'to' => self::VERSION, 'commit' => self::COMMIT])->assertSuccessful();
+
+        Queue::assertPushed(SendEmail::class, 2);
+        foreach (['admin@stemmechanics.com.au', 'release@example.test'] as $address) {
+            Queue::assertPushed(SendEmail::class, fn (SendEmail $job): bool => $job->to === $address
+                && $job->mailable->releaseNotes === self::NOTES);
+        }
+        Http::assertSent(fn ($request): bool => $request->url() === WebsiteReleaseService::API.'/releases/tags/'.self::VERSION);
+        Http::assertNotSent(fn ($request): bool => $request->url() === WebsiteReleaseService::API.'/releases/latest');
+    }
+
+    public function test_invalid_nonblank_override_does_not_fall_back_to_administrators(): void
+    {
+        $admin = User::factory()->create();
+        $admin->groups()->create(['slug' => 'admin']);
+        SiteOption::query()->create(['name' => WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION, 'value' => 'invalid-address']);
+        config(['app.version' => self::VERSION, 'app.commit' => self::COMMIT]);
+        Http::fake();
+        Queue::fake();
+        $this->artisan('website:release-notify', ['from' => '1.4.4', 'to' => self::VERSION, 'commit' => self::COMMIT])->assertFailed();
+        Queue::assertNothingPushed();
+        Http::assertNothingSent();
+    }
+
+    public function test_site_option_validates_address_list_and_allows_blank(): void
+    {
+        $admin = User::factory()->create();
+        $admin->groups()->create(['slug' => 'admin']);
+        $option = SiteOption::query()->create(['name' => WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION, 'value' => '']);
+        $this->actingAs($admin)->putJson(route('admin.site_option.update', $option), ['value' => 'admin@stemmechanics.com.au, invalid'])
+            ->assertUnprocessable()->assertJsonValidationErrors('value');
+        $this->putJson(route('admin.site_option.update', $option), ['value' => 'admin@stemmechanics.com.au'])->assertOk();
+        $this->assertSame('admin@stemmechanics.com.au', $option->fresh()->value);
+        $this->putJson(route('admin.site_option.update', $option), ['value' => ''])->assertOk();
+        $this->assertSame([], WebsiteReleaseService::notificationAddresses($option->fresh()->value));
+    }
+
+    public function test_notes_failure_still_queues_email_with_canonical_link(): void
+    {
+        SiteOption::query()->create(['name' => WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION, 'value' => 'admin@stemmechanics.com.au']);
+        config(['app.version' => self::VERSION, 'app.commit' => self::COMMIT]);
+        Http::fake([WebsiteReleaseService::API.'/releases/tags/'.self::VERSION => Http::response([], 503)]);
+        Http::preventStrayRequests();
+        Queue::fake();
+        $this->artisan('website:release-notify', ['from' => '1.4.4', 'to' => self::VERSION, 'commit' => self::COMMIT])->assertSuccessful();
+        Queue::assertPushed(SendEmail::class, fn (SendEmail $job): bool => $job->to === 'admin@stemmechanics.com.au' && $job->mailable->releaseNotes === null);
+        (new WebsiteReleaseUpdated('1.4.4', self::VERSION))->assertSeeInHtml(WebsiteReleaseService::RELEASE_URL.self::VERSION);
+    }
+
+    public function test_notes_from_other_commit_are_not_included(): void
+    {
+        SiteOption::query()->create(['name' => WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION, 'value' => 'admin@example.test']);
+        config(['app.version' => self::VERSION, 'app.commit' => self::COMMIT]);
+        $this->fakeRelease(['target_commitish' => str_repeat('b', 40)]);
+        Queue::fake();
+        $this->artisan('website:release-notify', ['from' => '1.4.4', 'to' => self::VERSION, 'commit' => self::COMMIT])->assertSuccessful();
+        Queue::assertPushed(SendEmail::class, fn (SendEmail $job): bool => $job->mailable->releaseNotes === null);
+    }
+
+    public function test_release_notes_do_not_render_unsanitized_html_images_or_external_links(): void
+    {
+        $notes = "## Changes\n\n- Safe change\n\n<script>alert(1)</script>\n\n![image](https://example.test/tracking.png)\n\n[external](https://example.test/link)";
+        (new WebsiteReleaseUpdated('1.4.4', self::VERSION, $notes))
+            ->assertSeeInHtml('Safe change')
+            ->assertDontSeeInHtml('<script', false)
+            ->assertDontSeeInHtml('https://example.test/tracking.png')
+            ->assertDontSeeInHtml('https://example.test/link')
             ->assertSeeInHtml(WebsiteReleaseService::RELEASE_URL.self::VERSION);
     }
 

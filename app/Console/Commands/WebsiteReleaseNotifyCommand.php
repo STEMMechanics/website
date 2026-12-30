@@ -4,10 +4,13 @@ namespace App\Console\Commands;
 
 use App\Jobs\SendEmail;
 use App\Mail\WebsiteReleaseUpdated;
+use App\Models\SiteOption;
 use App\Services\AdminRecipientService;
 use App\Services\WebsiteReleaseService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use Throwable;
 
 class WebsiteReleaseNotifyCommand extends Command
@@ -16,7 +19,7 @@ class WebsiteReleaseNotifyCommand extends Command
 
     protected $description = 'Notify administrators after a successful pinned release deployment.';
 
-    public function handle(AdminRecipientService $admins): int
+    public function handle(AdminRecipientService $admins, WebsiteReleaseService $releases): int
     {
         $from = (string) $this->argument('from');
         $to = (string) $this->argument('to');
@@ -32,11 +35,29 @@ class WebsiteReleaseNotifyCommand extends Command
             return self::FAILURE;
         }
 
-        $recipients = $admins->emails(fallbackToSender: false);
+        try {
+            $recipients = WebsiteReleaseService::notificationAddresses(SiteOption::value(WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION));
+        } catch (InvalidArgumentException $exception) {
+            $this->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if ($recipients === []) {
+            $recipients = $admins->emails(fallbackToSender: false);
+        }
         if ($recipients === []) {
             $this->warn('No valid administrator email addresses were found.');
 
             return self::FAILURE;
+        }
+
+        $notes = null;
+        try {
+            $notes = $releases->notesFor($to, $commit);
+        } catch (Throwable) {
+            // A GitHub outage must not suppress notification of a successful deployment.
+            Log::warning('Website release notes unavailable; notification will include the release link.', ['version' => $to]);
         }
 
         $failures = 0;
@@ -46,7 +67,7 @@ class WebsiteReleaseNotifyCommand extends Command
                 continue;
             }
             try {
-                SendEmail::dispatch($recipient, new WebsiteReleaseUpdated($from, $to));
+                SendEmail::dispatch($recipient, new WebsiteReleaseUpdated($from, $to, $notes));
             } catch (Throwable $exception) {
                 Cache::forget($key);
                 report($exception);

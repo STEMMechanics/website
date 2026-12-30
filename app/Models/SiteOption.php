@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\AnalyticsIpFilter;
 use App\Services\ExternalBackupService;
+use App\Services\WebsiteReleaseService;
 use App\Support\EndOfDays;
 use App\Support\HomeHero;
 use App\Support\NewsletterSending;
@@ -70,6 +71,10 @@ class SiteOption extends Model
                 'value' => '0',
                 'description' => 'Automatically install new published website releases during the overnight maintenance window when no visitors are online. A verified database backup is required. Administrators receive the version change and release notes after a successful update.',
                 'input_type' => 'boolean',
+            ],
+            WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION => [
+                'value' => '',
+                'description' => 'Optional release update email recipients. Separate email addresses with commas, spaces or new lines. Leave blank to notify all administrators. Only these addresses receive release emails when set.',
             ],
             'app.notice' => [
                 'value' => '',
