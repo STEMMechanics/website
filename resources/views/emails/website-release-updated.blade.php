@@ -7,6 +7,15 @@ Previous version: **{{ $fromVersion }}**
 
 New version: **{{ $toVersion }}**
 
+@if ($notesHtml !== null && trim((string) $notesHtml) !== '')
+## Release notes
+
+{{ $notesHtml }}
+
+@else
+Release notes are available on GitHub.
+
+@endif
 <x-mail::button :url="$releaseNotesUrl">
 View release notes
 </x-mail::button>

@@ -10,6 +10,7 @@ use App\Services\OnlineVisitors;
 use App\Services\ProductRecipeService;
 use App\Services\ServerMaintenanceService;
 use App\Services\SiteListControls;
+use App\Services\WebsiteReleaseService;
 use App\Support\EndOfDaysCopy;
 use App\Support\HomeHero;
 use App\Support\ListPageSize;
@@ -125,6 +126,7 @@ class SiteOptionController extends Controller
             'media.variant-quality',
             'media.editor-quality',
             'media.flyer-quality',
+            WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION,
             SponsorshipVisibility::HIDE_PUBLIC_PAGES_OPTION,
         ], true)
             || str_starts_with($validated['name'], 'store.costing.')) {
@@ -310,6 +312,16 @@ class SiteOptionController extends Controller
         $rules = [
             'value' => ['nullable', 'string'],
         ];
+
+        if ($optionName === WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION) {
+            $rules['value'] = ['nullable', 'string', 'max:4096', function ($attribute, $value, $fail): void {
+                try {
+                    WebsiteReleaseService::notificationAddresses($value);
+                } catch (\InvalidArgumentException $exception) {
+                    $fail($exception->getMessage());
+                }
+            }];
+        }
 
         if ($optionName === 'finance.fortnight-start') {
             $rules['value'] = ['required', 'date_format:Y-m-d'];
