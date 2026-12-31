@@ -49,7 +49,9 @@ class EndOfDaysSiteTest extends TestCase
             ->assertSee('mailto:james@stemmechanics.com.au', false)
             ->assertSeeText('on to new adventures')
             ->assertSeeText('I might not get back to everyone')
-            ->assertDontSee('href="/minecraft"', false)
+            ->assertSee('href="/minecraft"', false)
+            ->assertSee('aria-label="Minecraft and STEMCraft downloads"', false)
+            ->assertSee('title="Minecraft and STEMCraft downloads"', false)
             ->assertDontSee('<nav', false);
         $this->get('/minecraft')->assertOk()
             ->assertSeeText('Minecraft World Archive')
@@ -92,7 +94,7 @@ class EndOfDaysSiteTest extends TestCase
             ->assertSee('href="https://github.com/STEMMechanics/website/releases/tag/1.4.6"', false)
             ->assertSeeText('v1.4.6 (aaaaaaaaaa)')
             ->assertSee('href="/portfolio"', false)
-            ->assertSeeInOrder(['class="corner-controls"', 'class="gallery-link"', 'class="build-version"'], false);
+            ->assertSeeInOrder(['class="corner-controls"', 'class="corner-links"', 'class="gallery-link"', 'class="minecraft-link"', 'class="build-version"'], false);
     }
 
     public function test_farewell_links_main_build_to_its_exact_commit(): void

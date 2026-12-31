@@ -31,10 +31,11 @@
     a:focus-visible{outline:2px solid var(--link);outline-offset:.25rem;border-radius:.1rem}
     .corner-controls{position:fixed;z-index:2;right:max(1rem,calc(env(safe-area-inset-right) + .75rem));bottom:max(1rem,calc(env(safe-area-inset-bottom) + .75rem));
       display:flex;flex-direction:column;align-items:flex-end;gap:.6rem;max-width:calc(100% - 2rem)}
-    .gallery-link{display:grid;place-items:center;width:3rem;height:3rem;padding:0;border:1px solid #fff9f077;border-radius:50%;color:var(--paper);background:#24170fe6;box-shadow:0 .35rem 1.25rem #10090480}
-    .gallery-link:is(:hover,:focus-visible){color:var(--link);background:#24170f;border-color:var(--link)}
-    .gallery-link:focus-visible{border-radius:50%}
-    .gallery-link svg{width:1.35rem;height:1.35rem}
+    .corner-links{display:flex;align-items:center;gap:.6rem}
+    .corner-links a{display:grid;place-items:center;width:3rem;height:3rem;padding:0;border:1px solid #fff9f077;border-radius:50%;color:var(--paper);background:#24170fe6;box-shadow:0 .35rem 1.25rem #10090480}
+    .corner-links a:is(:hover,:focus-visible){color:var(--link);background:#24170f;border-color:var(--link)}
+    .corner-links a:focus-visible{border-radius:50%}
+    .corner-links svg{width:1.35rem;height:1.35rem}
     .build-version{max-width:100%;padding:.12rem .5rem;border-radius:.3rem;background:#24170fe6;color:var(--muted);font-size:.75rem;line-height:1.4}
     .build-version a{padding:.15rem 0;color:inherit;font-size:inherit;text-decoration:none}
     .build-version a:is(:hover,:focus-visible){color:var(--link);text-decoration:underline}
@@ -82,11 +83,18 @@
       @endif
     </section>
     <footer class="corner-controls">
-      <a class="gallery-link" href="{{ route('end-of-days.portfolio', [], false) }}" aria-label="See what we made" title="See what we made">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m3 17 5-4 3 3 4.5-5 5.5 5"/>
-        </svg>
-      </a>
+      <div class="corner-links">
+        <a class="gallery-link" href="{{ route('end-of-days.portfolio', [], false) }}" aria-label="See what we made" title="See what we made">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m3 17 5-4 3 3 4.5-5 5.5 5"/>
+          </svg>
+        </a>
+        <a class="minecraft-link" href="{{ route('minecraft.archive', [], false) }}" aria-label="Minecraft and STEMCraft downloads" title="Minecraft and STEMCraft downloads">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 3 9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/>
+          </svg>
+        </a>
+      </div>
       <x-build-version class="build-version" />
     </footer>
   </main>
