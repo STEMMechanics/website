@@ -343,6 +343,11 @@ class SiteOption extends Model
                 'value' => '',
                 'description' => 'Optional public maintenance message shown on the STEMCraft server status card.',
             ],
+            'stemcraft.monthly-challenge.reminder-enabled' => [
+                'value' => '1',
+                'description' => 'Show the monthly STEMCraft challenge update reminder on the admin dashboard.',
+                'input_type' => 'boolean',
+            ],
             'stemcraft.monthly-challenge.title' => [
                 'value' => 'Build your dream treehouse',
                 'description' => 'Heading shown in the monthly STEMCraft challenge section.',

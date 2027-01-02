@@ -126,6 +126,7 @@ class SiteOptionController extends Controller
             'media.variant-quality',
             'media.editor-quality',
             'media.flyer-quality',
+            'stemcraft.monthly-challenge.reminder-enabled',
             WebsiteReleaseService::NOTIFICATION_RECIPIENTS_OPTION,
             SponsorshipVisibility::HIDE_PUBLIC_PAGES_OPTION,
         ], true)
@@ -450,6 +451,10 @@ class SiteOptionController extends Controller
         if (str_starts_with($optionName, 'stemcraft.monthly-challenge.')
             || str_starts_with($optionName, 'stemcraft.community-builds.')) {
             $rules['value'] = ['nullable', 'string', 'max:2048'];
+        }
+
+        if ($optionName === 'stemcraft.monthly-challenge.reminder-enabled') {
+            $rules['value'] = ['required', Rule::in(['0', '1'])];
         }
 
         if ($optionName === ProductCostAllocation::REMAINDER_OPTION) {

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\SecurityEvent;
+use App\Models\SiteOption;
 use App\Models\StoreOrder;
 use App\Models\Ticket;
 use App\Models\Workshop;
@@ -40,7 +41,8 @@ class AdminDashboardActions
                 'amber',
             );
         }
-        if (! $userId || ! $this->isDismissed($userId, $challengeActionKey)) {
+        if (SiteOption::booleanValue('stemcraft.monthly-challenge.reminder-enabled', true)
+            && (! $userId || ! $this->isDismissed($userId, $challengeActionKey))) {
             $dynamic[] = $this->card(
                 'Update STEMCraft monthly challenge',
                 'Set the '.$now->format('F Y').' challenge on the STEMCraft dashboard.',

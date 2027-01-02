@@ -6,6 +6,7 @@ use App\Models\ContactEnquiry;
 use App\Models\Invoice;
 use App\Models\Location;
 use App\Models\Media;
+use App\Models\SiteOption;
 use App\Models\StoreOrder;
 use App\Models\Ticket;
 use App\Models\User;
@@ -354,6 +355,38 @@ class AdminDashboardTest extends TestCase
         $this->assertGreaterThanOrEqual(4, count($response->json('actions')));
         $this->assertLessThanOrEqual(8, count($response->json('actions')));
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+    }
+
+    public function test_monthly_challenge_reminder_can_be_disabled_globally_and_reenabled(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-02 10:00:00', config('app.timezone')));
+        $admin = $this->createAdminUser();
+        $name = 'stemcraft.monthly-challenge.reminder-enabled';
+        $title = 'Update STEMCraft monthly challenge';
+
+        $this->actingAs($admin);
+        $cards = $this->getJson(route('admin.dashboard.actions'))->assertOk()->json('actions');
+        $this->assertNotNull(collect($cards)->firstWhere('title', $title));
+
+        $this->get(route('admin.site_option.index', ['search' => $name]))->assertOk()->assertSee($name);
+        $option = SiteOption::query()->where('name', $name)->firstOrFail();
+        $this->assertSame('boolean', SiteOption::inputType($name));
+        $this->assertSame('1', $option->value);
+        $this->putJson(route('admin.site_option.update', $option), ['value' => 'maybe'])
+            ->assertUnprocessable()->assertJsonValidationErrors('value');
+        $this->putJson(route('admin.site_option.update', $option), ['value' => '0'])->assertOk();
+
+        $cards = $this->getJson(route('admin.dashboard.actions'))->assertOk()->json('actions');
+        $this->assertNull(collect($cards)->firstWhere('title', $title));
+        $this->assertNotNull(collect($cards)->firstWhere('title', 'Manage workshops'));
+
+        $this->travelTo(Carbon::parse('2027-02-02 10:00:00', config('app.timezone')));
+        $cards = $this->actingAs($this->createAdminUser())->getJson(route('admin.dashboard.actions'))->assertOk()->json('actions');
+        $this->assertNull(collect($cards)->firstWhere('title', $title));
+
+        $this->actingAs($admin)->putJson(route('admin.site_option.update', $option), ['value' => '1'])->assertOk();
+        $cards = $this->getJson(route('admin.dashboard.actions'))->assertOk()->json('actions');
+        $this->assertNotNull(collect($cards)->firstWhere('title', $title));
     }
 
     public function test_dashboard_does_not_include_store_orders_when_all_orders_are_fulfilled(): void
